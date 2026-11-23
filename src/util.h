@@ -20,6 +20,9 @@ bool WriteProfileFile(const CefString& profile_dir,
 // Копирует папку целиком (с заменой файлов). Пути — в UTF-8.
 bool CopyDirectory(const std::string& from, const std::string& to);
 
+// Создаёт папку (и родительские). Путь — в UTF-8.
+bool MakeDirs(const std::string& path);
+
 // Записывает файл по полному пути (UTF-8).
 bool WriteFileUtf8Path(const std::string& path, const std::string& contents);
 

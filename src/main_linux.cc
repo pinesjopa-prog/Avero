@@ -2,11 +2,14 @@
 #include <X11/Xlib.h>
 
 #include <cstdlib>
+#include <unistd.h>
 #include <string>
+#include <vector>
 
 #include "include/cef_app.h"
 #include "include/cef_command_line.h"
 #include "src/app.h"
+#include "src/settings.h"
 
 namespace {
 
@@ -60,5 +63,17 @@ int main(int argc, char* argv[]) {
   }
   CefRunMessageLoop();
   CefShutdown();
+  if (avero::RestartRequested()) {
+    // «Перезапустить» в настройках Avero: запускаем программу заново —
+    // с теми же параметрами, но без адресов (вкладки восстановит сеанс).
+    std::vector<char*> args = {argv[0]};
+    for (int i = 1; i < argc; ++i) {
+      if (std::string(argv[i]).rfind("--", 0) == 0) {
+        args.push_back(argv[i]);
+      }
+    }
+    args.push_back(nullptr);
+    execv("/proc/self/exe", args.data());
+  }
   return 0;
 }

@@ -17,6 +17,11 @@ class AveroClient : public CefClient,
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
   CefRefPtr<CefCommandHandler> GetCommandHandler() override { return this; }
 
+  // Любой открытый браузер (для команд Chrome, например выхода) или nullptr.
+  CefRefPtr<CefBrowser> AnyBrowser() const {
+    return browsers_.empty() ? nullptr : browsers_.front();
+  }
+
   // CefLifeSpanHandler
   void OnAfterCreated(CefRefPtr<CefBrowser> browser) override;
   void OnBeforeClose(CefRefPtr<CefBrowser> browser) override;
@@ -30,7 +35,7 @@ class AveroClient : public CefClient,
  private:
   AveroClient() = default;
 
-  std::vector<int> browser_ids_;
+  std::vector<CefRefPtr<CefBrowser>> browsers_;
 
   IMPLEMENT_REFCOUNTING(AveroClient);
 };

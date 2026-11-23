@@ -1,10 +1,13 @@
 // Avero — настройки внешнего вида, которые применяет сам браузер (C++):
-// режим темы и акцентный цвет окна. Остальное (фон новой вкладки, шрифты)
+// режим (светлый/тёмный/авто) и цвет окна. По ним создаётся тема Chrome
+// «в один цвет»; тему Chrome читает при запуске, поэтому смена цвета
+// применяется после перезапуска. Остальное (фон новой вкладки, шрифты)
 // хранит и применяет встроенное расширение Avero.
 //
 // Окно настроек (popup расширения) обращается к браузеру через
-//   POST avero://settings/get  — текущие настройки (JSON);
-//   POST avero://settings/set  — сохранить и применить (тело — JSON).
+//   POST avero://settings/get      — текущие настройки (JSON);
+//   POST avero://settings/set      — сохранить (тело — JSON);
+//   POST avero://settings/restart  — перезапустить Avero.
 // Запросы принимаются только от расширения Avero (по ключу запуска, см. ниже).
 #ifndef AVERO_SRC_SETTINGS_H_
 #define AVERO_SRC_SETTINGS_H_
@@ -28,9 +31,18 @@ void RegisterAveroScheme(CefRawPtr<CefSchemeRegistrar> registrar);
 // фоновые скрипты и другие расширения его не знают.
 void SetSettingsToken(const std::string& token);
 
-// Загружает сохранённые настройки, применяет тему и подключает avero://settings.
-// Вызывается после инициализации CEF в UI-потоке.
+// До запуска Chromium: читает настройки из профиля и создаёт по ним тему
+// Chrome «Avero Theme» (окно в один цвет). Возвращает папку темы для
+// --load-extension (или пустую строку, если создать не удалось).
+std::string PrepareSettings(const std::string& profile_root);
+
+// После инициализации CEF (UI-поток): режим светлый/тёмный для меню и
+// страниц Chrome, обработчик avero://settings.
 void InitSettings(CefRefPtr<CefRequestContext> context);
+
+// Пользователь нажал «Перезапустить» в настройках: после выхода из цикла
+// сообщений main() должна запустить программу заново.
+bool RestartRequested();
 
 }  // namespace avero
 

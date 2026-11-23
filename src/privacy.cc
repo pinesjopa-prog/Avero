@@ -14,7 +14,7 @@ namespace {
 
 // Версия набора настроек по умолчанию. Увеличивается, когда добавляются новые
 // настройки по умолчанию, — тогда применяются только новые (см. ниже).
-constexpr int kDefaultsVersion = 2;
+constexpr int kDefaultsVersion = 3;
 
 // Файл-отметка в папке профиля: "настройки версии N уже применены".
 constexpr char kMarkerFile[] = "Avero Privacy Defaults";
@@ -65,6 +65,14 @@ void ApplyPrivacyDefaults(CefRefPtr<CefRequestContext> ctx) {
   const int applied = profile_dir.empty() ? kDefaultsVersion
                                           : AppliedVersion(profile_dir);
   if (applied >= kDefaultsVersion) {
+    return;
+  }
+
+  // ---- Версия 3: при запуске открывать вкладки прошлого сеанса ----
+  // (нужно и для кнопки «Перезапустить» в настройках Avero).
+  Set(ctx, "session.restore_on_startup", Int(1));
+  if (applied >= 2) {
+    SaveVersion(profile_dir);
     return;
   }
 

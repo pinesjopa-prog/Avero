@@ -133,10 +133,17 @@ void AveroApp::OnBeforeCommandLineProcessing(
     }
   }
 
+  // Тема Avero «в один цвет» (создаётся из настроек при каждом запуске).
+  const std::string theme =
+      profile.empty() ? std::string() : avero::PrepareSettings(profile);
+
   // Плюс блокировщик рекламы и трекеров uBlock Origin Lite (если есть в сборке).
   // Дописываем к расширениям, переданным через --load-extension, если они есть.
   std::string list = command_line->GetSwitchValue("load-extension").ToString();
-  for (const std::string& ext : {avero_ext, dir + "avero_ubol"}) {
+  for (const std::string& ext : {avero_ext, dir + "avero_ubol", theme}) {
+    if (ext.empty()) {
+      continue;
+    }
     if (FileExists(ext + sep + "manifest.json")) {
       list += (list.empty() ? "" : ",") + ext;
     }
@@ -147,7 +154,7 @@ void AveroApp::OnBeforeCommandLineProcessing(
 void AveroApp::OnContextInitialized() {
   CEF_REQUIRE_UI_THREAD();
 
-  // Тема и акцентный цвет из настроек Avero (кнопка настроек на панели).
+  // Режим светлый/тёмный и обработчик настроек Avero (кнопка на панели).
   CefRefPtr<CefRequestContext> ctx = CefRequestContext::GetGlobalContext();
   avero::InitSettings(ctx);
   SetDefaultSearch(ctx);

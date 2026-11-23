@@ -40,6 +40,12 @@ bool CopyDirectory(const std::string& from, const std::string& to) {
   return !ec;
 }
 
+bool MakeDirs(const std::string& path) {
+  std::error_code ec;
+  std::filesystem::create_directories(ToPath(path), ec);
+  return !ec;
+}
+
 bool WriteFileUtf8Path(const std::string& path, const std::string& contents) {
 #if defined(OS_WIN)
   std::FILE* f = _wfopen(CefString(path).ToWString().c_str(), L"wb");

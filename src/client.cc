@@ -13,16 +13,18 @@ CefRefPtr<AveroClient> AveroClient::Get() {
 
 void AveroClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
   CEF_REQUIRE_UI_THREAD();
-  browser_ids_.push_back(browser->GetIdentifier());
+  browsers_.push_back(browser);
 }
 
 void AveroClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
   CEF_REQUIRE_UI_THREAD();
-  browser_ids_.erase(std::remove(browser_ids_.begin(), browser_ids_.end(),
-                                 browser->GetIdentifier()),
-                     browser_ids_.end());
+  browsers_.erase(std::remove_if(browsers_.begin(), browsers_.end(),
+                                 [&](const CefRefPtr<CefBrowser>& b) {
+                                   return b->IsSame(browser);
+                                 }),
+                  browsers_.end());
   // Закрыта последняя вкладка последнего окна — выходим из программы.
-  if (browser_ids_.empty()) {
+  if (browsers_.empty()) {
     CefQuitMessageLoop();
   }
 }

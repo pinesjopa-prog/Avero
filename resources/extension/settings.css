@@ -77,3 +77,9 @@ footer { display: flex; justify-content: space-between; align-items: center; mar
 /* Страница настроек во вкладке (для выбора картинки). */
 body.page { width: auto; max-width: 420px; margin: 40px auto; padding: 24px; border-radius: 12px; }
 html:has(body.page) { background: var(--surface); }
+
+/* Плашка «нужен перезапуск» */
+.banner { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 2px; padding: 10px; border-radius: 8px;
+          background: color-mix(in srgb, var(--accent) 14%, var(--bg)); font-size: 12px; }
+.banner[hidden] { display: none; }
+.banner .btn { margin-left: 0; align-self: flex-start; }

@@ -3,6 +3,7 @@
 // Avero.exe (bootstrap.exe из CEF), который вызывает RunWinMain.
 #include <windows.h>
 
+#include <shellapi.h>
 #include <shlobj.h>
 
 #include <string>
@@ -12,6 +13,7 @@
 #include "include/cef_sandbox_win.h"
 #include "include/cef_version_info.h"
 #include "src/app.h"
+#include "src/settings.h"
 
 namespace {
 
@@ -57,6 +59,31 @@ int RunMain(HINSTANCE hInstance, void* sandbox_info) {
   }
   CefRunMessageLoop();
   CefShutdown();
+  if (avero::RestartRequested()) {
+    // «Перезапустить» в настройках Avero: запускаем Avero.exe заново
+    // с той же командной строкой (CefShutdown уже освободил профиль).
+    // Те же параметры, но без адресов (вкладки восстановит сеанс).
+    wchar_t exe[MAX_PATH];
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    std::wstring cmd = L"\"" + std::wstring(exe) + L"\"";
+    int argc = 0;
+    if (LPWSTR* argv = CommandLineToArgvW(::GetCommandLineW(), &argc)) {
+      for (int i = 1; i < argc; ++i) {
+        const std::wstring a = argv[i];
+        if (a.rfind(L"--", 0) == 0) {
+          cmd += L" \"" + a + L"\"";
+        }
+      }
+      LocalFree(argv);
+    }
+    STARTUPINFOW si = {sizeof(si)};
+    PROCESS_INFORMATION pi = {};
+    if (CreateProcessW(exe, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr,
+                       nullptr, &si, &pi)) {
+      CloseHandle(pi.hThread);
+      CloseHandle(pi.hProcess);
+    }
+  }
   return 0;
 }
 

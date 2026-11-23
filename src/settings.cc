@@ -1,10 +1,18 @@
 #include "src/settings.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <string>
 
+#if defined(OS_WIN)
+#include <windows.h>
+#endif
+
 #include "include/base/cef_callback.h"
 #include "include/base/cef_logging.h"
+#include "include/cef_app.h"
+#include "include/cef_id_mappers.h"
 #include "include/cef_parser.h"
 #include "include/cef_stream.h"
 #include "include/cef_task.h"
@@ -12,6 +20,7 @@
 #include "include/wrapper/cef_closure_task.h"
 #include "include/wrapper/cef_helpers.h"
 #include "include/wrapper/cef_stream_resource_handler.h"
+#include "src/client.h"
 #include "src/util.h"
 
 namespace avero {
@@ -23,16 +32,33 @@ namespace {
 constexpr char kSettingsFile[] = "Avero Settings.json";
 constexpr char kDefaultAccent[] = "#5b6cff";
 
+#if defined(OS_WIN)
+constexpr char kSep = '\\';
+#else
+constexpr char kSep = '/';
+#endif
+
 struct Settings {
   std::string mode = "system";  // system | light | dark
   std::string accent = kDefaultAccent;
 };
 
-// Доступ к настройкам — только из UI-потока.
-Settings g_settings;
-CefRefPtr<CefRequestContext> g_context;
+// ---- Состояние. Задаётся в PrepareSettings до запуска потоков Chromium,
+// ---- дальше меняется только в IO-потоке (обработчик avero://settings).
+std::string g_root;             // папка профиля (root_cache_path), UTF-8
+std::string g_launch_json;      // настройки, с которыми построена тема запуска
+std::string g_settings_json = "{}";  // текущие (сохранённые) настройки
+bool g_launch_dark = false;     // тёмная ли тема в этом запуске
+std::string g_token;            // ключ запуска (см. SetSettingsToken)
+bool g_restart_requested = false;  // только UI-поток
 
-bool ParseColor(const std::string& s, cef_color_t& out) {
+std::string ProfileSubdir() {
+  return g_root + kSep + "Default";  // папка профиля Chrome
+}
+
+// ---------- Цвета ----------
+
+bool ParseColor(const std::string& s, int rgb[3]) {
   if (s.size() != 7 || s[0] != '#') {
     return false;
   }
@@ -40,9 +66,120 @@ bool ParseColor(const std::string& s, cef_color_t& out) {
   if (std::sscanf(s.c_str() + 1, "%02x%02x%02x", &r, &g, &b) != 3) {
     return false;
   }
-  out = CefColorSetARGB(255, r, g, b);
+  rgb[0] = r;
+  rgb[1] = g;
+  rgb[2] = b;
   return true;
 }
+
+// Оттенок (0–360) и насыщенность (0–1) цвета.
+void HueSat(const int rgb[3], double& h, double& s) {
+  const double r = rgb[0] / 255.0, g = rgb[1] / 255.0, b = rgb[2] / 255.0;
+  const double mx = std::max({r, g, b}), mn = std::min({r, g, b}), d = mx - mn;
+  const double l = (mx + mn) / 2;
+  s = d == 0 ? 0 : d / (1 - std::fabs(2 * l - 1));
+  h = 0;
+  if (d != 0) {
+    if (mx == r) {
+      h = std::fmod((g - b) / d, 6.0);
+    } else if (mx == g) {
+      h = (b - r) / d + 2;
+    } else {
+      h = (r - g) / d + 4;
+    }
+    h *= 60;
+    if (h < 0) {
+      h += 360;
+    }
+  }
+}
+
+// HSL → "[r, g, b]" для манифеста темы. s и l — 0–100.
+std::string Hsl(double h, double s, double l) {
+  s /= 100;
+  l /= 100;
+  auto f = [&](double n) {
+    const double k = std::fmod(n + h / 30, 12.0);
+    const double a = s * std::min(l, 1 - l);
+    return static_cast<int>(std::lround(
+        255 * (l - a * std::max(-1.0, std::min({k - 3, 9 - k, 1.0})))));
+  };
+  return "[" + std::to_string(f(0)) + ", " + std::to_string(f(8)) + ", " +
+         std::to_string(f(4)) + "]";
+}
+
+bool SystemIsDark() {
+#if defined(OS_WIN)
+  DWORD value = 1, size = sizeof(value);
+  if (RegGetValueW(HKEY_CURRENT_USER,
+                   L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                   L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &value,
+                   &size) == ERROR_SUCCESS) {
+    return value == 0;
+  }
+#endif
+  return false;
+}
+
+bool IsDark(const Settings& s) {
+  return s.mode == "dark" || (s.mode == "system" && SystemIsDark());
+}
+
+// Тема Chrome «в один цвет»: рамка окна, вкладки и панель — одного тона,
+// производного от акцентного цвета; иконки панели — в оттенке акцента.
+std::string ThemeManifest(const Settings& settings, bool dark) {
+  int rgb[3];
+  if (!ParseColor(settings.accent, rgb)) {
+    ParseColor(kDefaultAccent, rgb);
+  }
+  double h, sat;
+  HueSat(rgb, h, sat);
+  // Для серых акцентов — почти без оттенка.
+  const double k = std::min(1.0, sat * 1.4);
+
+  std::string base, field, text, muted, icon;
+  if (dark) {
+    base = Hsl(h, 24 * k, 15);   // окно, вкладки, панель
+    field = Hsl(h, 20 * k, 22);  // адресная строка
+    text = Hsl(h, 15 * k, 93);
+    muted = Hsl(h, 12 * k, 66);  // неактивные вкладки
+    icon = Hsl(h, 70 * k, 80);   // иконки панели
+  } else {
+    base = Hsl(h, 40 * k, 93);
+    field = Hsl(h, 45 * k, 98);
+    text = Hsl(h, 30 * k, 14);
+    muted = Hsl(h, 14 * k, 40);
+    icon = Hsl(h, 60 * k, 36);
+  }
+  // Версия меняется вместе с цветами — так Chrome точно перечитывает тему.
+  const unsigned hash =
+      static_cast<unsigned>(std::hash<std::string>{}(base + icon + field)) % 60000;
+  return std::string("{\n") +
+         "  \"manifest_version\": 3,\n"
+         "  \"name\": \"Avero\",\n"
+         "  \"description\": \"Тема Avero (создаётся автоматически из настроек).\",\n"
+         "  \"version\": \"1.0." + std::to_string(hash) + "\",\n"
+         "  \"theme\": {\n"
+         "    \"colors\": {\n"
+         "      \"frame\": " + base + ",\n"
+         "      \"frame_inactive\": " + base + ",\n"
+         "      \"toolbar\": " + base + ",\n"
+         "      \"tab_text\": " + text + ",\n"
+         "      \"tab_background_text\": " + muted + ",\n"
+         "      \"tab_background_text_inactive\": " + muted + ",\n"
+         "      \"toolbar_text\": " + text + ",\n"
+         "      \"toolbar_button_icon\": " + icon + ",\n"
+         "      \"omnibox_background\": " + field + ",\n"
+         "      \"omnibox_text\": " + text + ",\n"
+         "      \"bookmark_text\": " + text + ",\n"
+         "      \"ntp_background\": " + base + ",\n"
+         "      \"ntp_text\": " + text + "\n"
+         "    }\n"
+         "  }\n"
+         "}\n";
+}
+
+// ---------- Настройки ----------
 
 bool ValidMode(const std::string& m) {
   return m == "system" || m == "light" || m == "dark";
@@ -69,40 +206,54 @@ void MergeJson(const std::string& json, Settings& s) {
     s.mode = mode;
   }
   const std::string accent = d->GetString("accent").ToString();
-  cef_color_t unused;
+  int unused[3];
   if (ParseColor(accent, unused)) {
     s.accent = accent;
   }
 }
 
-// Тема окна Chrome: режим (светлый/тёмный/как в системе) + палитра из акцента.
-void ApplyTheme() {
+std::string ThemeDir() {
+  return g_root + kSep + "Avero Theme";
+}
+
+// Сохраняет настройки и тему для следующего запуска.
+bool SaveSettingsAndTheme(const Settings& s) {
+  bool ok = WriteProfileFile(ProfileSubdir(), kSettingsFile, ToJson(s));
+  ok = WriteFileUtf8Path(ThemeDir() + kSep + "manifest.json",
+                         ThemeManifest(s, IsDark(s))) && ok;
+  if (!ok) {
+    LOG(WARNING) << "Avero: не удалось сохранить настройки или тему";
+  }
+  return ok;
+}
+
+// Ответ для окна настроек: текущие настройки + нужен ли перезапуск.
+std::string StateJson() {
+  CefRefPtr<CefValue> v = CefParseJSON(g_settings_json, JSON_PARSER_RFC);
+  CefRefPtr<CefDictionaryValue> d = v && v->GetType() == VTYPE_DICTIONARY
+                                        ? v->GetDictionary()->Copy(false)
+                                        : CefDictionaryValue::Create();
+  d->SetBool("restart_required", g_settings_json != g_launch_json);
+  d->SetBool("dark", g_launch_dark);
+  CefRefPtr<CefValue> out = CefValue::Create();
+  out->SetDictionary(d);
+  return CefWriteJSON(out, JSON_WRITER_DEFAULT).ToString();
+}
+
+// Перезапуск: штатный выход Chrome (сохраняет вкладки), затем main()
+// запускает программу заново (см. RestartRequested).
+void RequestRestart() {
   CEF_REQUIRE_UI_THREAD();
-  cef_color_t color;
-  if (!ParseColor(g_settings.accent, color)) {
-    ParseColor(kDefaultAccent, color);
-  }
-  const cef_color_variant_t mode = g_settings.mode == "light"  ? CEF_COLOR_VARIANT_LIGHT
-                                   : g_settings.mode == "dark" ? CEF_COLOR_VARIANT_DARK
-                                                               : CEF_COLOR_VARIANT_SYSTEM;
-  // Первый вызов задаёт режим, второй — как акцентный цвет раскрашивает окно.
-  g_context->SetChromeColorScheme(mode, color);
-  g_context->SetChromeColorScheme(CEF_COLOR_VARIANT_TONAL_SPOT, color);
-}
-
-void SaveSettings() {
-  if (!WriteProfileFile(g_context->GetCachePath(), kSettingsFile,
-                        ToJson(g_settings))) {
-    LOG(WARNING) << "Avero: не удалось сохранить настройки";
+  g_restart_requested = true;
+  CEF_DECLARE_COMMAND_ID(IDC_EXIT);
+  if (CefRefPtr<CefBrowser> b = AveroClient::Get()->AnyBrowser()) {
+    b->GetHost()->ExecuteChromeCommand(IDC_EXIT, CEF_WOD_CURRENT_TAB);
+  } else {
+    CefQuitMessageLoop();
   }
 }
 
-// Новые настройки из окна настроек (UI-поток).
-void UpdateSettings(std::string json) {
-  MergeJson(json, g_settings);
-  SaveSettings();
-  ApplyTheme();
-}
+// ---------- avero://settings ----------
 
 // Владелец текста ответа: живёт, пока ответ читается.
 class OwnedString : public CefBaseRefCounted {
@@ -114,9 +265,10 @@ class OwnedString : public CefBaseRefCounted {
   IMPLEMENT_REFCOUNTING(OwnedString);
 };
 
-CefRefPtr<CefResourceHandler> JsonResponse(int status,
-                                           const std::string& body,
-                                           const std::string& origin) {
+CefRefPtr<CefResourceHandler> Respond(int status,
+                                      const std::string& body,
+                                      const std::string& origin,
+                                      const char* mime = "application/json") {
   CefRefPtr<OwnedString> owned = new OwnedString(body);
   CefRefPtr<CefStreamReader> stream =
       CefStreamReader::CreateForHandler(new CefByteReadHandler(
@@ -126,24 +278,13 @@ CefRefPtr<CefResourceHandler> JsonResponse(int status,
   headers.insert(std::make_pair("Cache-Control", "no-store"));
   if (!origin.empty()) {
     headers.insert(std::make_pair("Access-Control-Allow-Origin", origin));
+    headers.insert(std::make_pair("Access-Control-Allow-Methods", "POST"));
+    headers.insert(std::make_pair("Access-Control-Allow-Headers",
+                                  "Content-Type, X-Avero-Token"));
+    headers.insert(std::make_pair("Access-Control-Max-Age", "600"));
   }
-  return new CefStreamResourceHandler(status, status == 200 ? "OK" : "Error",
-                                      "application/json", headers, stream);
-}
-
-// Ответ на предварительный CORS-запрос: разрешаем только расширение Avero.
-CefRefPtr<CefResourceHandler> CorsPreflightResponse(const std::string& origin) {
-  CefRefPtr<OwnedString> empty = new OwnedString(std::string());
-  CefRefPtr<CefStreamReader> stream = CefStreamReader::CreateForHandler(
-      new CefByteReadHandler(nullptr, 0, empty));
-  CefResponse::HeaderMap headers;
-  headers.insert(std::make_pair("Access-Control-Allow-Origin", origin));
-  headers.insert(std::make_pair("Access-Control-Allow-Methods", "POST"));
-  headers.insert(std::make_pair("Access-Control-Allow-Headers",
-                                "Content-Type, X-Avero-Token"));
-  headers.insert(std::make_pair("Access-Control-Max-Age", "600"));
-  return new CefStreamResourceHandler(204, "No Content", "text/plain", headers,
-                                      stream);
+  return new CefStreamResourceHandler(status, status < 300 ? "OK" : "Error",
+                                      mime, headers, stream);
 }
 
 std::string PostBody(CefRefPtr<CefRequest> request) {
@@ -165,45 +306,11 @@ std::string PostBody(CefRefPtr<CefRequest> request) {
   return body;
 }
 
-// Снимок настроек для ответа /get (запрос приходит не из UI-потока).
-std::string g_settings_json = "{}";
-
 const std::string& AllowedOrigin() {
   static const std::string origin =
       std::string("chrome-extension://") + kAveroExtensionId;
   return origin;
 }
-
-// Обработка запроса к avero://settings/*. |trusted| — запрос точно от
-// расширения Avero (в нём верный ключ текущего запуска).
-CefRefPtr<CefResourceHandler> HandleSettingsRequest(
-    CefRefPtr<CefRequest> request,
-    bool trusted) {
-  const std::string& origin = AllowedOrigin();
-  if (request->GetMethod().ToString() == "OPTIONS") {
-    return CorsPreflightResponse(origin);
-  }
-  if (!trusted || request->GetMethod().ToString() != "POST") {
-    return JsonResponse(403, "{\"error\":\"forbidden\"}", std::string());
-  }
-  const std::string url = request->GetURL().ToString();
-  if (url == "avero://settings/get") {
-    return JsonResponse(200, g_settings_json, origin);
-  }
-  if (url == "avero://settings/set") {
-    // Проверяем и применяем в UI-потоке; отвечаем тем, что получится.
-    Settings s;
-    MergeJson(g_settings_json, s);
-    MergeJson(PostBody(request), s);
-    g_settings_json = ToJson(s);
-    CefPostTask(TID_UI, base::BindOnce(&UpdateSettings, g_settings_json));
-    return JsonResponse(200, g_settings_json, origin);
-  }
-  return JsonResponse(404, "{\"error\":\"not found\"}", origin);
-}
-
-// Ключ текущего запуска (см. SetSettingsToken). Задаётся до запуска потоков.
-std::string g_token;
 
 // Сравнение за постоянное время — чтобы ключ нельзя было подобрать по задержке.
 bool TokenMatches(CefRefPtr<CefRequest> request) {
@@ -218,13 +325,38 @@ bool TokenMatches(CefRefPtr<CefRequest> request) {
   return diff == 0;
 }
 
+// Запросы окна настроек (IO-поток). Принимаются только с ключом запуска.
 class SettingsSchemeHandlerFactory : public CefSchemeHandlerFactory {
  public:
   CefRefPtr<CefResourceHandler> Create(CefRefPtr<CefBrowser> browser,
                                        CefRefPtr<CefFrame> frame,
                                        const CefString& scheme_name,
                                        CefRefPtr<CefRequest> request) override {
-    return HandleSettingsRequest(request, TokenMatches(request));
+    const std::string& origin = AllowedOrigin();
+    const std::string method = request->GetMethod().ToString();
+    if (method == "OPTIONS") {
+      return Respond(204, std::string(), origin, "text/plain");
+    }
+    if (method != "POST" || !TokenMatches(request)) {
+      return Respond(403, "{\"error\":\"forbidden\"}", std::string());
+    }
+    const std::string url = request->GetURL().ToString();
+    if (url == "avero://settings/get") {
+      return Respond(200, StateJson(), origin);
+    }
+    if (url == "avero://settings/set") {
+      Settings s;
+      MergeJson(g_settings_json, s);
+      MergeJson(PostBody(request), s);
+      g_settings_json = ToJson(s);
+      SaveSettingsAndTheme(s);  // тема применится после перезапуска
+      return Respond(200, StateJson(), origin);
+    }
+    if (url == "avero://settings/restart") {
+      CefPostTask(TID_UI, base::BindOnce(&RequestRestart));
+      return Respond(200, "{\"ok\":true}", origin);
+    }
+    return Respond(404, "{\"error\":\"not found\"}", origin);
   }
 
  private:
@@ -237,6 +369,24 @@ void SetSettingsToken(const std::string& token) {
   g_token = token;
 }
 
+std::string PrepareSettings(const std::string& profile_root) {
+  g_root = profile_root;
+  Settings s;
+  std::string json;
+  if (ReadProfileFile(ProfileSubdir(), kSettingsFile, json)) {
+    MergeJson(json, s);
+  }
+  g_settings_json = g_launch_json = ToJson(s);
+  g_launch_dark = IsDark(s);
+  if (!MakeDirs(ThemeDir()) ||
+      !WriteFileUtf8Path(ThemeDir() + kSep + "manifest.json",
+                         ThemeManifest(s, g_launch_dark))) {
+    LOG(WARNING) << "Avero: не удалось создать тему";
+    return std::string();
+  }
+  return ThemeDir();
+}
+
 void RegisterAveroScheme(CefRawPtr<CefSchemeRegistrar> registrar) {
   registrar->AddCustomScheme(
       "avero", CEF_SCHEME_OPTION_STANDARD | CEF_SCHEME_OPTION_SECURE |
@@ -246,15 +396,16 @@ void RegisterAveroScheme(CefRawPtr<CefSchemeRegistrar> registrar) {
 
 void InitSettings(CefRefPtr<CefRequestContext> context) {
   CEF_REQUIRE_UI_THREAD();
-  g_context = context;
-  std::string json;
-  if (ReadProfileFile(context->GetCachePath(), kSettingsFile, json)) {
-    MergeJson(json, g_settings);
-  }
-  g_settings_json = ToJson(g_settings);
-  ApplyTheme();
+  // Светлые/тёмные меню и страницы Chrome — в тон теме этого запуска.
+  // (Только режим, без цвета: цвет задаёт тема Avero.)
+  context->SetChromeColorScheme(
+      g_launch_dark ? CEF_COLOR_VARIANT_DARK : CEF_COLOR_VARIANT_LIGHT, 0);
   CefRegisterSchemeHandlerFactory("avero", "settings",
                                   new SettingsSchemeHandlerFactory());
+}
+
+bool RestartRequested() {
+  return g_restart_requested;
 }
 
 }  // namespace avero

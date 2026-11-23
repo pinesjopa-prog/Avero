@@ -32,9 +32,10 @@ function status(text) {
 
 async function setBrowser(patch) {
   try {
-    browserSettings = await callBrowser('set', { ...browserSettings, ...patch });
+    const { mode, accent } = { ...browserSettings, ...patch };
+    browserSettings = await callBrowser('set', { mode, accent });
     renderBrowser();
-    status('Сохранено');
+    status(browserSettings.restart_required ? 'Сохранено — нужен перезапуск' : 'Сохранено');
   } catch (e) {
     status('Не удалось сохранить');
   }
@@ -48,6 +49,7 @@ function check(container, value) {
 }
 
 function renderBrowser() {
+  $('restart').hidden = !browserSettings.restart_required;
   check($('mode'), browserSettings.mode);
   const known = AVERO_ACCENTS.some((a) => a.value === browserSettings.accent);
   check($('accent'), known ? browserSettings.accent : 'custom');
@@ -126,6 +128,12 @@ function buildAccents() {
   custom.addEventListener('click', openCustomColor);
   $('accent').append(custom);
 }
+
+$('restart-btn').addEventListener('click', async () => {
+  $('restart-btn').disabled = true;
+  $('restart-btn').textContent = 'Перезапуск…';
+  try { await callBrowser('restart'); } catch { status('Не удалось перезапустить'); }
+});
 
 for (const b of $('mode').querySelectorAll('button')) {
   b.addEventListener('click', () => setBrowser({ mode: b.dataset.value }));
