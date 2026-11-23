@@ -41,6 +41,8 @@ def group_sizes(dll, group_id):
 
 
 def main():
+    # Консоль Windows по умолчанию не печатает кириллицу.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     dll = sys.argv[1]
     ico = sys.argv[2] if len(sys.argv) > 2 else "resources/icon.ico"
     expected = ico_sizes(ico)

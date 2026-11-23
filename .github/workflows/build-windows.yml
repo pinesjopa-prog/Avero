@@ -13,6 +13,8 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"   # русский текст в выводе скриптов Python
     steps:
       - uses: actions/checkout@v4
 

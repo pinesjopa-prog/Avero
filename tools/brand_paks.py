@@ -53,6 +53,8 @@ def brand(path):
 
 
 def main():
+    # Консоль Windows по умолчанию не печатает кириллицу.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     total = 0
