@@ -264,9 +264,81 @@ $('font-size').addEventListener('change', async (e) => {
   status('Сохранено');
 });
 
+// ---------- Экономия (настройки Chrome, применяются сразу) ----------
+let economy = null;
+
+function renderEconomy() {
+  $('economy').hidden = !economy;
+  if (!economy) return;
+  $('eco-sleep').checked = economy.sleep;
+  $('eco-sleep-options').hidden = !economy.sleep;
+  check($('eco-level'), String(economy.level));
+  $('eco-hover').checked = economy.hover_memory;
+  // 3 — «включено всегда» (можно выбрать в chrome://settings).
+  $('eco-battery').value = String(Math.min(economy.battery, 2));
+  const list = $('eco-exceptions');
+  list.replaceChildren();
+  for (const site of economy.exceptions) {
+    const li = document.createElement('li');
+    li.textContent = site;
+    const del = document.createElement('button');
+    del.textContent = '×';
+    del.title = `Убрать ${site}`;
+    del.addEventListener('click', () =>
+      setEconomy({ exceptions: economy.exceptions.filter((s) => s !== site) }));
+    li.append(del);
+    list.append(li);
+  }
+}
+
+async function setEconomy(patch) {
+  try {
+    economy = await callBrowser('economy', patch);
+    renderEconomy();
+    status('Сохранено');
+  } catch {
+    status('Не удалось сохранить');
+  }
+}
+
+// "https://www.Site.ru/page" → "site.ru"
+function siteOf(text) {
+  let s = text.trim().toLowerCase().replace(/^https?:\/\//, '').split(/[/?#]/)[0];
+  if (s.startsWith('www.')) s = s.slice(4);
+  return /^[a-z0-9.*:_\[\]-]+$/.test(s) && s.length <= 253 ? s : '';
+}
+
+function addException(site) {
+  if (!site) { status('Адрес сайта вида site.ru'); return; }
+  if (economy.exceptions.includes(site)) { status('Уже в списке'); return; }
+  setEconomy({ exceptions: [...economy.exceptions, site] });
+}
+
+$('eco-sleep').addEventListener('change', (e) => setEconomy({ sleep: e.target.checked }));
+for (const b of $('eco-level').querySelectorAll('button')) {
+  b.addEventListener('click', () => setEconomy({ level: Number(b.dataset.value) }));
+}
+$('eco-hover').addEventListener('change', (e) => setEconomy({ hover_memory: e.target.checked }));
+$('eco-battery').addEventListener('change', (e) => setEconomy({ battery: Number(e.target.value) }));
+$('eco-add').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const site = siteOf($('eco-site').value);
+  addException(site);
+  if (site) $('eco-site').value = '';
+});
+// Сайт текущей вкладки (адрес открытой вкладки виден расширению Avero).
+$('eco-current').addEventListener('click', async () => {
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  const url = tab && tab.url && /^https?:/.test(tab.url) ? tab.url : '';
+  if (!url) { status('Откройте сайт во вкладке'); return; }
+  addException(siteOf(url));
+});
+
 // ---------- Сброс ----------
 $('reset').addEventListener('click', async () => {
   await setBrowser(DEFAULTS);
+  // Экономия — как в новом профиле (список сайтов-исключений сохраняется).
+  if (economy) await setEconomy({ sleep: true, level: 1, hover_memory: true, battery: 1 });
   await chrome.storage.local.remove(['ntpBackground', 'ntpImage', 'fontFamily', 'fontSize', 'fontForce']);
   await setPageFont('');
   $('font-force').checked = false;
@@ -286,8 +358,14 @@ averoApplyPalette({
 });
 buildAccents();
 renderBrowser();
+renderEconomy();
 callBrowser('get')
-  .then((s) => { browserSettings = s; renderBrowser(); })
+  .then((s) => {
+    browserSettings = s;
+    renderBrowser();
+    economy = s.economy && 'sleep' in s.economy ? s.economy : null;
+    renderEconomy();
+  })
   .catch(() => status('Браузер не ответил'));
 renderBackgrounds();
 renderFonts();

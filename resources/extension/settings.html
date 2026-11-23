@@ -65,6 +65,43 @@
     </label>
   </section>
 
+  <section id="economy">
+    <h2>Экономия</h2>
+    <label class="switch">
+      <span>Усыплять неактивные вкладки
+        <small>Вкладка остаётся на месте и загружается снова при переходе на неё. Вкладки со звуком, видео или заполненной формой не засыпают.</small></span>
+      <input type="checkbox" id="eco-sleep">
+    </label>
+    <div id="eco-sleep-options">
+      <div class="segmented" id="eco-level" role="radiogroup" aria-label="Как скоро засыпают вкладки">
+        <button data-value="0" role="radio" title="Вкладки засыпают через долгое время">Реже</button>
+        <button data-value="1" role="radio" title="Оптимальное время">Оптимально</button>
+        <button data-value="2" role="radio" title="Вкладки засыпают быстро — максимум свободной памяти">Чаще</button>
+      </div>
+      <div class="sub">Никогда не усыплять:</div>
+      <ul id="eco-exceptions"></ul>
+      <form class="row" id="eco-add">
+        <input type="text" id="eco-site" placeholder="music.yandex.ru" spellcheck="false" aria-label="Сайт">
+        <button class="btn" type="submit">Добавить</button>
+      </form>
+      <button class="link" id="eco-current" type="button">Добавить открытый сайт</button>
+    </div>
+    <label class="switch">
+      <span>Показывать память вкладки
+        <small>При наведении на вкладку.</small></span>
+      <input type="checkbox" id="eco-hover">
+    </label>
+    <label class="switch">
+      <span>Энергосбережение на ноутбуке
+        <small>От батареи Avero снижает частоту кадров и фоновую работу.</small></span>
+      <select id="eco-battery" aria-label="Энергосбережение">
+        <option value="0">Выключено</option>
+        <option value="1">Заряд ниже 20%</option>
+        <option value="2">Всегда от батареи</option>
+      </select>
+    </label>
+  </section>
+
   <footer>
     <button id="reset" class="link">Сбросить всё</button>
     <span id="status" aria-live="polite"></span>

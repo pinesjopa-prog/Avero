@@ -7,6 +7,7 @@
 // Окно настроек (popup расширения) обращается к браузеру через
 //   POST avero://settings/get      — текущие настройки (JSON);
 //   POST avero://settings/set      — сохранить (тело — JSON);
+//   POST avero://settings/economy  — изменить экономию памяти (см. economy.h);
 //   POST avero://settings/restart  — перезапустить Avero.
 // Запросы принимаются только от расширения Avero (по ключу запуска, см. ниже).
 #ifndef AVERO_SRC_SETTINGS_H_

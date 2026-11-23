@@ -21,6 +21,7 @@
 #include "include/wrapper/cef_helpers.h"
 #include "include/wrapper/cef_stream_resource_handler.h"
 #include "src/client.h"
+#include "src/economy.h"
 #include "src/util.h"
 
 namespace avero {
@@ -250,6 +251,10 @@ std::string StateJson() {
   if (palette) {
     d->SetValue("palette", palette);
   }
+  CefRefPtr<CefValue> economy = CefParseJSON(EconomyStateJson(), JSON_PARSER_RFC);
+  if (economy) {
+    d->SetValue("economy", economy);
+  }
   CefRefPtr<CefValue> out = CefValue::Create();
   out->SetDictionary(d);
   return CefWriteJSON(out, JSON_WRITER_DEFAULT).ToString();
@@ -366,6 +371,9 @@ class SettingsSchemeHandlerFactory : public CefSchemeHandlerFactory {
       g_settings_json = ToJson(s);
       SaveSettingsAndTheme(s);  // тема применится после перезапуска
       return Respond(200, StateJson(), origin);
+    }
+    if (url == "avero://settings/economy") {
+      return Respond(200, UpdateEconomy(PostBody(request)), origin);
     }
     if (url == "avero://settings/restart") {
       CefPostTask(TID_UI, base::BindOnce(&RequestRestart));

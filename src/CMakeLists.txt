@@ -4,6 +4,8 @@ set(AVERO_SRCS
   app.h
   client.cc
   client.h
+  economy.cc
+  economy.h
   privacy.cc
   privacy.h
   settings.cc

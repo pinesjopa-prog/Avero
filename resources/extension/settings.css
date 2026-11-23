@@ -83,3 +83,22 @@ html:has(body.page) { background: var(--surface); }
           background: color-mix(in srgb, var(--accent) 14%, var(--bg)); font-size: 12px; }
 .banner[hidden] { display: none; }
 .banner .btn { margin-left: 0; align-self: flex-start; }
+
+/* Экономия */
+.switch { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 10px; cursor: pointer; }
+.switch:first-of-type { margin-top: 0; }
+.switch small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+.switch input[type=checkbox] { flex: none; margin-top: 2px; width: 16px; height: 16px; accent-color: var(--accent); }
+.switch select { width: auto; flex: none; padding: 4px 6px; }
+#eco-sleep-options { margin: 8px 0 4px 0; padding: 10px; border-radius: 8px; background: var(--surface); }
+#eco-sleep-options[hidden] { display: none; }
+#eco-sleep-options .segmented { background: var(--bg); }
+#eco-sleep-options .segmented button[aria-checked="true"] { background: var(--surface-hover); }
+.sub { margin-top: 10px; color: var(--muted); font-size: 12px; }
+#eco-exceptions { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; }
+#eco-exceptions:empty::after { content: "нет сайтов"; color: var(--muted); font-size: 12px; }
+#eco-exceptions li { display: flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border-radius: 12px; background: var(--bg); font-size: 12px; }
+#eco-exceptions li button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 3px; font-size: 14px; line-height: 1; }
+#eco-exceptions li button:hover { color: var(--text); }
+#eco-site { flex: 1; min-width: 0; padding: 5px 7px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); }
+#eco-current { margin-top: 8px; font-size: 12px; }

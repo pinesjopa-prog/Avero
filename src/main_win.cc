@@ -13,6 +13,7 @@
 #include "include/cef_sandbox_win.h"
 #include "include/cef_version_info.h"
 #include "src/app.h"
+#include "src/economy.h"
 #include "src/settings.h"
 
 namespace {
@@ -58,6 +59,7 @@ int RunMain(HINSTANCE hInstance, void* sandbox_info) {
     return CefGetExitCode();
   }
   CefRunMessageLoop();
+  avero::ShutdownEconomy();
   CefShutdown();
   if (avero::RestartRequested()) {
     // «Перезапустить» в настройках Avero: запускаем Avero.exe заново

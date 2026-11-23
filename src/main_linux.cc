@@ -9,6 +9,7 @@
 #include "include/cef_app.h"
 #include "include/cef_command_line.h"
 #include "src/app.h"
+#include "src/economy.h"
 #include "src/settings.h"
 
 namespace {
@@ -62,6 +63,7 @@ int main(int argc, char* argv[]) {
     return CefGetExitCode();
   }
   CefRunMessageLoop();
+  avero::ShutdownEconomy();
   CefShutdown();
   if (avero::RestartRequested()) {
     // «Перезапустить» в настройках Avero: запускаем программу заново —

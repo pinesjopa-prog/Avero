@@ -16,6 +16,7 @@
 #include "include/cef_request_context.h"
 #include "include/wrapper/cef_helpers.h"
 #include "src/client.h"
+#include "src/economy.h"
 #include "src/privacy.h"
 #include "src/settings.h"
 #include "src/util.h"
@@ -105,6 +106,7 @@ void AveroApp::OnBeforeCommandLineProcessing(
     return;  // только главный процесс
   }
   avero::ApplyPrivacySwitches(command_line);
+  avero::ApplyEconomySwitches(command_line);
 
 #if defined(OS_WIN)
   const char sep = '\\';
@@ -159,6 +161,7 @@ void AveroApp::OnContextInitialized() {
   avero::InitSettings(ctx);
   SetDefaultSearch(ctx);
   avero::ApplyPrivacyDefaults(ctx);
+  avero::InitEconomy(ctx);
 
   std::string url =
       UrlFromCommandLine(CefCommandLine::GetGlobalCommandLine());
