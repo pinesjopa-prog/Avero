@@ -32,12 +32,12 @@ constexpr char kSleepLevel[] =
 constexpr char kBattery[] = "performance_tuning.battery_saver_mode.state";
 // Работа в фоне после закрытия окон.
 constexpr char kBackgroundMode[] = "background_mode.enabled";
+// Память вкладки в подсказке при наведении.
+constexpr char kHoverMemory[] = "browser.hovercard.memory_usage_enabled";
 // Профиля:
 // Сайты, которые не засыпают: { "сайт": "время добавления" }.
 constexpr char kExceptions[] =
     "performance_tuning.tab_discarding.exceptions_with_time";
-// Память вкладки в подсказке при наведении.
-constexpr char kHoverMemory[] = "browser.hovercard.memory_usage_enabled";
 
 // Размер кэша на диске: 256 МБ (по умолчанию Chrome занимает до нескольких ГБ).
 constexpr char kDiskCacheSize[] = "268435456";
@@ -192,7 +192,7 @@ std::string ReadState() {
   d->SetBool("sleep", GetInt(global, kSleepState, 0) != 0);
   d->SetInt("level", std::clamp(GetInt(global, kSleepLevel, 1), 0, 2));
   d->SetInt("battery", std::clamp(GetInt(global, kBattery, 1), 0, 3));
-  d->SetBool("hover_memory", GetBool(g_ctx, kHoverMemory, false));
+  d->SetBool("hover_memory", GetBool(global, kHoverMemory, false));
   CefRefPtr<CefListValue> sites = CefListValue::Create();
   CefDictionaryValue::KeyList keys;
   GetDict(g_ctx, kExceptions)->GetKeys(keys);
@@ -228,7 +228,7 @@ void Apply(const std::string& json) {
     Set(global, kBattery, IntValue(d->GetInt("battery")));
   }
   if (d->GetType("hover_memory") == VTYPE_BOOL) {
-    Set(g_ctx, kHoverMemory, BoolValue(d->GetBool("hover_memory")));
+    Set(global, kHoverMemory, BoolValue(d->GetBool("hover_memory")));
   }
   if (d->GetType("exceptions") == VTYPE_LIST) {
     // Для уже добавленных сайтов сохраняем время добавления.
@@ -270,7 +270,7 @@ void ApplyDefaults(CefRefPtr<CefRequestContext> ctx) {
   Set(global, kSleepState, IntValue(2));
   Set(global, kSleepLevel, IntValue(1));
   // Показывать, сколько памяти занимает вкладка.
-  Set(ctx, kHoverMemory, BoolValue(true));
+  Set(global, kHoverMemory, BoolValue(true));
   // Не работать в фоне после закрытия всех окон.
   if (global->HasPreference(kBackgroundMode)) {
     Set(global, kBackgroundMode, BoolValue(false));
@@ -292,12 +292,10 @@ void InitEconomy(CefRefPtr<CefRequestContext> context) {
   g_ctx = context;
   ApplyDefaults(context);
   CefRefPtr<CefPreferenceObserver> observer = new Observer();
-  for (const char* name : {kSleepState, kSleepLevel, kBattery}) {
+  for (const char* name : {kSleepState, kSleepLevel, kBattery, kHoverMemory}) {
     g_observers.push_back(Global()->AddPreferenceObserver(name, observer));
   }
-  for (const char* name : {kExceptions, kHoverMemory}) {
-    g_observers.push_back(context->AddPreferenceObserver(name, observer));
-  }
+  g_observers.push_back(context->AddPreferenceObserver(kExceptions, observer));
   Refresh();
 }
 
