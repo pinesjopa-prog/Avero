@@ -47,6 +47,7 @@ struct Settings {
 // ---- дальше меняется только в IO-потоке (обработчик avero://settings).
 std::string g_root;             // папка профиля (root_cache_path), UTF-8
 std::string g_launch_json;      // настройки, с которыми построена тема запуска
+std::string g_launch_palette = "{}";  // её цвета для страниц Avero (JSON)
 std::string g_settings_json = "{}";  // текущие (сохранённые) настройки
 bool g_launch_dark = false;     // тёмная ли тема в этом запуске
 std::string g_token;            // ключ запуска (см. SetSettingsToken)
@@ -125,9 +126,13 @@ bool IsDark(const Settings& s) {
   return s.mode == "dark" || (s.mode == "system" && SystemIsDark());
 }
 
-// Тема Chrome «в один цвет»: рамка окна, вкладки и панель — одного тона,
-// производного от акцентного цвета; иконки панели — в оттенке акцента.
-std::string ThemeManifest(const Settings& settings, bool dark) {
+// Палитра «в один цвет» из акцентного цвета: окно, вкладки и панель —
+// одного тона; иконки панели — в оттенке акцента. Цвета — "[r, g, b]".
+struct Palette {
+  std::string base, field, text, muted, icon;
+};
+
+Palette MakePalette(const Settings& settings, bool dark) {
   int rgb[3];
   if (!ParseColor(settings.accent, rgb)) {
     ParseColor(kDefaultAccent, rgb);
@@ -136,21 +141,27 @@ std::string ThemeManifest(const Settings& settings, bool dark) {
   HueSat(rgb, h, sat);
   // Для серых акцентов — почти без оттенка.
   const double k = std::min(1.0, sat * 1.4);
-
-  std::string base, field, text, muted, icon;
   if (dark) {
-    base = Hsl(h, 24 * k, 15);   // окно, вкладки, панель
-    field = Hsl(h, 20 * k, 22);  // адресная строка
-    text = Hsl(h, 15 * k, 93);
-    muted = Hsl(h, 12 * k, 66);  // неактивные вкладки
-    icon = Hsl(h, 70 * k, 80);   // иконки панели
-  } else {
-    base = Hsl(h, 40 * k, 93);
-    field = Hsl(h, 45 * k, 98);
-    text = Hsl(h, 30 * k, 14);
-    muted = Hsl(h, 14 * k, 40);
-    icon = Hsl(h, 60 * k, 36);
+    return {Hsl(h, 24 * k, 15),   // окно, вкладки, панель
+            Hsl(h, 20 * k, 22),   // адресная строка
+            Hsl(h, 15 * k, 93),   // текст
+            Hsl(h, 12 * k, 66),   // неактивные вкладки
+            Hsl(h, 70 * k, 80)};  // иконки панели
   }
+  return {Hsl(h, 40 * k, 93), Hsl(h, 45 * k, 98), Hsl(h, 30 * k, 14),
+          Hsl(h, 14 * k, 40), Hsl(h, 60 * k, 36)};
+}
+
+// "[r, g, b]" → "rgb(r, g, b)" для CSS страниц Avero.
+std::string Css(const std::string& c) {
+  return "rgb(" + c.substr(1, c.size() - 2) + ")";
+}
+
+// Тема Chrome «в один цвет» (manifest.json расширения-темы).
+std::string ThemeManifest(const Settings& settings, bool dark) {
+  const Palette p = MakePalette(settings, dark);
+  const std::string &base = p.base, &field = p.field, &text = p.text,
+                    &muted = p.muted, &icon = p.icon;
   // Версия меняется вместе с цветами — так Chrome точно перечитывает тему.
   const unsigned hash =
       static_cast<unsigned>(std::hash<std::string>{}(base + icon + field)) % 60000;
@@ -235,6 +246,10 @@ std::string StateJson() {
                                         : CefDictionaryValue::Create();
   d->SetBool("restart_required", g_settings_json != g_launch_json);
   d->SetBool("dark", g_launch_dark);
+  CefRefPtr<CefValue> palette = CefParseJSON(g_launch_palette, JSON_PARSER_RFC);
+  if (palette) {
+    d->SetValue("palette", palette);
+  }
   CefRefPtr<CefValue> out = CefValue::Create();
   out->SetDictionary(d);
   return CefWriteJSON(out, JSON_WRITER_DEFAULT).ToString();
@@ -378,6 +393,18 @@ std::string PrepareSettings(const std::string& profile_root) {
   }
   g_settings_json = g_launch_json = ToJson(s);
   g_launch_dark = IsDark(s);
+  {
+    const Palette p = MakePalette(s, g_launch_dark);
+    CefRefPtr<CefDictionaryValue> d = CefDictionaryValue::Create();
+    d->SetString("base", Css(p.base));
+    d->SetString("field", Css(p.field));
+    d->SetString("text", Css(p.text));
+    d->SetString("muted", Css(p.muted));
+    d->SetString("icon", Css(p.icon));
+    CefRefPtr<CefValue> v = CefValue::Create();
+    v->SetDictionary(d);
+    g_launch_palette = CefWriteJSON(v, JSON_WRITER_DEFAULT).ToString();
+  }
   if (!MakeDirs(ThemeDir()) ||
       !WriteFileUtf8Path(ThemeDir() + kSep + "manifest.json",
                          ThemeManifest(s, g_launch_dark))) {

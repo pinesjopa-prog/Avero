@@ -279,6 +279,11 @@ $('reset').addEventListener('click', async () => {
 });
 
 // ---------- Запуск ----------
+// Цвета окна настроек — как у окна Avero.
+averoApplyPalette({
+  '--bg': 'base', '--surface': 'field', '--surface-hover': averoMix(10),
+  '--text': 'text', '--muted': 'muted', '--accent': 'icon', '--border': averoMix(16),
+});
 buildAccents();
 renderBrowser();
 callBrowser('get')

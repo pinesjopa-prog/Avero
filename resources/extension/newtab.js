@@ -35,3 +35,9 @@ applyBackground();
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && (changes.ntpBackground || changes.ntpImage)) applyBackground();
 });
+
+// Цвета страницы — как у окна Avero (тема «в один цвет»).
+averoApplyPalette({
+  '--bg': 'base', '--surface': 'field', '--text': 'text',
+  '--muted': 'muted', '--accent': 'icon', '--border': averoMix(14),
+});
