@@ -23,6 +23,10 @@ jobs:
           path: third_party/cef
           key: cef-windows64-${{ hashFiles('CMakeLists.txt') }}
 
+      # Свежий uBlock Origin Lite из Chrome Web Store (встроенный блокировщик).
+      - name: Блокировщик рекламы и трекеров
+        run: python tools/fetch_ubol.py third_party/ubol
+
       - name: Настройка CMake
         run: cmake -S . -B build -A x64
 
