@@ -51,8 +51,59 @@ function renderBrowser() {
   check($('mode'), browserSettings.mode);
   const known = AVERO_ACCENTS.some((a) => a.value === browserSettings.accent);
   check($('accent'), known ? browserSettings.accent : 'custom');
-  $('accent-custom').value = browserSettings.accent;
+  $('accent-custom-dot').style.background = known ? '' : browserSettings.accent;
 }
+
+// ---------- Свой цвет (ползунки HSL вместо системного диалога) ----------
+function hslToHex(h, s, l) {
+  s /= 100; l /= 100;
+  const k = (n) => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return '#' + [f(0), f(8), f(4)].map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('');
+}
+
+function hexToHsl(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  const l = (max + min) / 2;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  let h = 0;
+  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [Math.round((h * 60 + 360) % 360), Math.round(s * 100), Math.round(l * 100)];
+}
+
+const HEX_RE = /^#[0-9a-f]{6}$/i;
+
+function syncFromSliders() {
+  const hex = hslToHex(+$('cc-h').value, +$('cc-s').value, +$('cc-l').value);
+  $('cc-hex').value = hex;
+  $('cc-preview').style.background = hex;
+}
+
+function openCustomColor() {
+  const panel = $('custom-color');
+  panel.hidden = !panel.hidden;
+  if (panel.hidden) return;
+  const [h, sat, l] = hexToHsl(HEX_RE.test(browserSettings.accent) ? browserSettings.accent : '#5b6cff');
+  $('cc-h').value = h; $('cc-s').value = sat; $('cc-l').value = Math.min(85, Math.max(15, l));
+  syncFromSliders();
+}
+
+for (const id of ['cc-h', 'cc-s', 'cc-l']) $(id).addEventListener('input', syncFromSliders);
+$('cc-hex').addEventListener('input', () => {
+  const v = $('cc-hex').value.trim();
+  if (!HEX_RE.test(v)) return;
+  $('cc-preview').style.background = v;
+  const [h, sat, l] = hexToHsl(v);
+  $('cc-h').value = h; $('cc-s').value = sat; $('cc-l').value = l;
+});
+$('cc-apply').addEventListener('click', () => {
+  const v = $('cc-hex').value.trim().toLowerCase();
+  if (HEX_RE.test(v)) setBrowser({ accent: v });
+  else status('Код цвета вида #5b6cff');
+});
 
 function buildAccents() {
   for (const a of AVERO_ACCENTS) {
@@ -69,11 +120,10 @@ function buildAccents() {
   custom.dataset.value = 'custom';
   custom.title = 'Свой цвет';
   custom.setAttribute('role', 'radio');
-  const input = document.createElement('input');
-  input.type = 'color';
-  input.id = 'accent-custom';
-  input.addEventListener('change', () => setBrowser({ accent: input.value }));
-  custom.append(input);
+  const dot = document.createElement('span');  // выбранный свой цвет
+  dot.id = 'accent-custom-dot';
+  custom.append(dot);
+  custom.addEventListener('click', openCustomColor);
   $('accent').append(custom);
 }
 
@@ -126,6 +176,16 @@ function loadImage(file) {
   });
 }
 
+// Во всплывающем окне выбор файла его закрывает — открываем настройки во вкладке.
+const IS_PAGE = new URLSearchParams(location.search).has('page');
+if (IS_PAGE) document.body.classList.add('page');
+$('bg-file-label').addEventListener('click', (e) => {
+  if (IS_PAGE) return;
+  e.preventDefault();
+  chrome.tabs.create({ url: chrome.runtime.getURL('settings.html?page=1#bg') });
+  window.close();
+});
+
 $('bg-file').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   if (!file) return;
@@ -141,8 +201,19 @@ $('bg-file').addEventListener('change', async (e) => {
 });
 
 // ---------- Шрифт страниц ----------
-const SCRIPT = 'Zyyy'; // шрифт для всех алфавитов
-const FAMILIES = ['standard', 'sansserif'];
+// Шрифт задаётся для общего алфавита (Zyyy) и отдельно для кириллицы (Cyrl):
+// для русских страниц Chrome берёт настройку кириллицы.
+const SCRIPTS = ['Zyyy', 'Cyrl'];
+const FAMILIES = ['standard', 'sansserif', 'serif'];
+
+async function setPageFont(fontId) {
+  for (const script of SCRIPTS) {
+    for (const genericFamily of FAMILIES) {
+      if (fontId) await chrome.fontSettings.setFont({ genericFamily, script, fontId });
+      else await chrome.fontSettings.clearFont({ genericFamily, script });
+    }
+  }
+}
 
 async function renderFonts() {
   const fonts = await chrome.fontSettings.getFontList();
@@ -153,20 +224,25 @@ async function renderFonts() {
     o.textContent = f.displayName;
     select.append(o);
   }
-  const { fontFamily = '', fontSize = 16 } = await chrome.storage.local.get(['fontFamily', 'fontSize']);
+  const { fontFamily = '', fontSize = 16, fontForce = false } =
+    await chrome.storage.local.get(['fontFamily', 'fontSize', 'fontForce']);
   select.value = fontFamily;
+  $('font-force').checked = fontForce;
   $('font-size').value = fontSize;
   $('font-size-value').textContent = `${fontSize} px`;
 }
 
 $('font').addEventListener('change', async (e) => {
   const fontId = e.target.value;
-  for (const genericFamily of FAMILIES) {
-    if (fontId) await chrome.fontSettings.setFont({ genericFamily, script: SCRIPT, fontId });
-    else await chrome.fontSettings.clearFont({ genericFamily, script: SCRIPT });
-  }
+  await setPageFont(fontId);
   await chrome.storage.local.set({ fontFamily: fontId });
   status('Сохранено');
+});
+
+// «На всех сайтах»: content script force_font.js подставляет шрифт поверх стилей сайта.
+$('font-force').addEventListener('change', async (e) => {
+  await chrome.storage.local.set({ fontForce: e.target.checked });
+  status(e.target.checked ? 'Сохранено — обновите открытые сайты' : 'Сохранено');
 });
 
 $('font-size').addEventListener('input', (e) => {
@@ -183,8 +259,9 @@ $('font-size').addEventListener('change', async (e) => {
 // ---------- Сброс ----------
 $('reset').addEventListener('click', async () => {
   await setBrowser(DEFAULTS);
-  await chrome.storage.local.remove(['ntpBackground', 'ntpImage', 'fontFamily', 'fontSize']);
-  for (const genericFamily of FAMILIES) await chrome.fontSettings.clearFont({ genericFamily, script: SCRIPT });
+  await chrome.storage.local.remove(['ntpBackground', 'ntpImage', 'fontFamily', 'fontSize', 'fontForce']);
+  await setPageFont('');
+  $('font-force').checked = false;
   await chrome.fontSettings.clearDefaultFontSize();
   $('font').value = '';
   $('font-size').value = 16;
@@ -201,3 +278,4 @@ callBrowser('get')
   .catch(() => status('Браузер не ответил'));
 renderBackgrounds();
 renderFonts();
+if (location.hash === '#bg') $('bg-file-label').scrollIntoView();

@@ -23,12 +23,23 @@
   <section>
     <h2>Цвет</h2>
     <div class="swatches" id="accent" role="radiogroup" aria-label="Акцентный цвет"></div>
+    <!-- Свой цвет — без системного диалога: он закрывает всплывающее окно. -->
+    <div id="custom-color" hidden>
+      <div class="row"><span class="lbl">Оттенок</span><input type="range" id="cc-h" min="0" max="360" class="hue"></div>
+      <div class="row"><span class="lbl">Насыщенность</span><input type="range" id="cc-s" min="0" max="100"></div>
+      <div class="row"><span class="lbl">Яркость</span><input type="range" id="cc-l" min="15" max="85"></div>
+      <div class="row">
+        <span id="cc-preview" aria-hidden="true"></span>
+        <input type="text" id="cc-hex" maxlength="7" spellcheck="false" aria-label="Код цвета">
+        <button id="cc-apply" class="btn">Применить</button>
+      </div>
+    </div>
   </section>
 
   <section>
     <h2>Фон новой вкладки</h2>
     <div class="swatches backgrounds" id="background" role="radiogroup" aria-label="Фон новой вкладки"></div>
-    <label class="file-btn">
+    <label class="file-btn" id="bg-file-label">
       <input type="file" id="bg-file" accept="image/*">
       Своя картинка…
     </label>
@@ -43,6 +54,10 @@
       <input type="range" id="font-size" min="12" max="24" step="1" aria-label="Размер шрифта">
       <span id="font-size-value"></span>
     </div>
+    <label class="check">
+      <input type="checkbox" id="font-force">
+      На всех сайтах (даже там, где сайт задаёт свой шрифт)
+    </label>
   </section>
 
   <footer>
