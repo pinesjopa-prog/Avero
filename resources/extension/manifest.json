@@ -1,12 +1,19 @@
 {
   "manifest_version": 3,
   "name": "Avero",
-  "description": "Встроенные функции браузера Avero: страница новой вкладки.",
-  "version": "0.2.0",
+  "description": "Встроенные функции браузера Avero: страница новой вкладки, очистка ссылок от трекинговых меток.",
+  "version": "0.3.0",
   "icons": {
     "128": "icon.png"
   },
   "chrome_url_overrides": {
     "newtab": "newtab.html"
+  },
+  "permissions": ["declarativeNetRequestWithHostAccess"],
+  "host_permissions": ["<all_urls>"],
+  "declarative_net_request": {
+    "rule_resources": [
+      { "id": "clean_urls", "enabled": true, "path": "clean_urls.json" }
+    ]
   }
 }

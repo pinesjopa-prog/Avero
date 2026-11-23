@@ -22,9 +22,14 @@ ADD_LOGICAL_TARGET("libcef_lib" "${CEF_LIB_DEBUG}" "${CEF_LIB_RELEASE}")
 
 SET_CEF_TARGET_OUT_DIR()
 
-# Встроенное расширение Avero (новая вкладка, поиск) — папка avero_ext рядом с программой.
+# Встроенные расширения рядом с программой:
+#   avero_ext  — расширение Avero (новая вкладка, очистка ссылок от трекинговых меток);
+#   avero_ubol — блокировщик uBlock Origin Lite (скачивается tools/fetch_ubol.py
+#                в third_party/ubol; если его нет, Avero собирается без блокировщика).
 set(AVERO_UI_SRC "${CMAKE_SOURCE_DIR}/resources/extension")
 set(AVERO_UI_OUT "${CEF_TARGET_OUT_DIR}/avero_ext")
+set(AVERO_UBOL_SRC "${CMAKE_SOURCE_DIR}/third_party/ubol")
+set(AVERO_UBOL_OUT "${CEF_TARGET_OUT_DIR}/avero_ubol")
 
 function(AVERO_COPY_UI target)
   add_custom_command(
@@ -32,6 +37,15 @@ function(AVERO_COPY_UI target)
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${AVERO_UI_SRC}" "${AVERO_UI_OUT}"
     COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_SOURCE_DIR}/resources/icon.png" "${AVERO_UI_OUT}/icon.png"
     VERBATIM)
+  if(EXISTS "${AVERO_UBOL_SRC}/manifest.json")
+    add_custom_command(
+      TARGET ${target} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory "${AVERO_UBOL_SRC}" "${AVERO_UBOL_OUT}"
+      VERBATIM)
+  else()
+    message(WARNING "uBlock Origin Lite не найден (third_party/ubol). "
+                    "Запустите: python3 tools/fetch_ubol.py third_party/ubol")
+  endif()
 endfunction()
 
 if(OS_LINUX)

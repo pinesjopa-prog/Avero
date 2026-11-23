@@ -39,6 +39,16 @@ std::string ExeDir() {
 #endif
 }
 
+// Есть ли файл (путь в UTF-8; на Windows — через широкие символы).
+bool FileExists(const std::string& path) {
+#if defined(OS_WIN)
+  return GetFileAttributesW(CefString(path).ToWString().c_str()) !=
+         INVALID_FILE_ATTRIBUTES;
+#else
+  return access(path.c_str(), F_OK) == 0;
+#endif
+}
+
 // Первый адрес сайта из командной строки (например, ссылка из другой программы).
 std::string UrlFromCommandLine(CefRefPtr<CefCommandLine> command_line) {
   const std::string url = command_line->GetSwitchValue("url").ToString();
@@ -92,15 +102,21 @@ void AveroApp::OnBeforeCommandLineProcessing(
   }
   avero::ApplyPrivacySwitches(command_line);
 
-  // Встроенное расширение Avero (новая вкладка, поиск DuckDuckGo).
+  // Встроенные расширения: Avero (новая вкладка, очистка ссылок) и
+  // блокировщик рекламы и трекеров uBlock Origin Lite (если есть в сборке).
   // Дописываем к расширениям, переданным через --load-extension, если они есть.
 #if defined(OS_WIN)
-  const std::string ext = ExeDir() + "\\avero_ext";
+  const std::string dir = ExeDir() + "\\";
 #else
-  const std::string ext = ExeDir() + "/avero_ext";
+  const std::string dir = ExeDir() + "/";
 #endif
   std::string list = command_line->GetSwitchValue("load-extension").ToString();
-  list = list.empty() ? ext : list + "," + ext;
+  for (const char* name : {"avero_ext", "avero_ubol"}) {
+    if (!FileExists(dir + name + "/manifest.json")) {
+      continue;
+    }
+    list += (list.empty() ? "" : ",") + dir + name;
+  }
   command_line->AppendSwitchWithValue("load-extension", list);
 }
 
@@ -111,6 +127,7 @@ void AveroApp::OnContextInitialized() {
   CefRefPtr<CefRequestContext> ctx = CefRequestContext::GetGlobalContext();
   ctx->SetChromeColorScheme(CEF_COLOR_VARIANT_TONAL_SPOT, kAccentColor);
   SetDefaultSearch(ctx);
+  avero::ApplyPrivacyDefaults(ctx);
 
   std::string url =
       UrlFromCommandLine(CefCommandLine::GetGlobalCommandLine());
