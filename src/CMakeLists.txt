@@ -6,6 +6,10 @@ set(AVERO_SRCS
   client.h
   privacy.cc
   privacy.h
+  settings.cc
+  settings.h
+  util.cc
+  util.h
   )
 set(AVERO_SRCS_LINUX
   main_linux.cc

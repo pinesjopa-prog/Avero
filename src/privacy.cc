@@ -1,48 +1,33 @@
 #include "src/privacy.h"
 
-#include <cstdio>
+#include <cstdlib>
 #include <string>
 
 #include "include/base/cef_logging.h"
 #include "include/cef_values.h"
+#include "src/settings.h"
+#include "src/util.h"
 
 namespace avero {
 
 namespace {
 
 // Версия набора настроек по умолчанию. Увеличивается, когда добавляются новые
-// защитные настройки, — тогда они применятся и к существующим профилям.
-constexpr int kDefaultsVersion = 1;
+// настройки по умолчанию, — тогда применяются только новые (см. ниже).
+constexpr int kDefaultsVersion = 2;
 
 // Файл-отметка в папке профиля: "настройки версии N уже применены".
-std::FILE* OpenMarker(const CefString& profile_dir, const char* mode) {
-#if defined(OS_WIN)
-  // Широкие символы — чтобы работали пути с кириллицей (имя пользователя).
-  std::wstring path = profile_dir.ToWString() + L"\\Avero Privacy Defaults";
-  std::wstring wmode(mode, mode + std::char_traits<char>::length(mode));
-  return _wfopen(path.c_str(), wmode.c_str());
-#else
-  std::string path = profile_dir.ToString() + "/Avero Privacy Defaults";
-  return std::fopen(path.c_str(), mode);
-#endif
-}
+constexpr char kMarkerFile[] = "Avero Privacy Defaults";
 
 int AppliedVersion(const CefString& profile_dir) {
-  int version = 0;
-  if (std::FILE* f = OpenMarker(profile_dir, "r")) {
-    if (std::fscanf(f, "%d", &version) != 1) {
-      version = 0;
-    }
-    std::fclose(f);
-  }
-  return version;
+  std::string s;
+  return ReadProfileFile(profile_dir, kMarkerFile, s) ? std::atoi(s.c_str())
+                                                      : 0;
 }
 
 void SaveVersion(const CefString& profile_dir) {
-  if (std::FILE* f = OpenMarker(profile_dir, "w")) {
-    std::fprintf(f, "%d\n", kDefaultsVersion);
-    std::fclose(f);
-  }
+  WriteProfileFile(profile_dir, kMarkerFile,
+                   std::to_string(kDefaultsVersion) + "\n");
 }
 
 void Set(CefRefPtr<CefRequestContext> ctx,
@@ -77,10 +62,27 @@ CefRefPtr<CefValue> Str(const char* s) {
 
 void ApplyPrivacyDefaults(CefRefPtr<CefRequestContext> ctx) {
   const CefString profile_dir = ctx->GetCachePath();
-  if (profile_dir.empty() || AppliedVersion(profile_dir) >= kDefaultsVersion) {
+  const int applied = profile_dir.empty() ? kDefaultsVersion
+                                          : AppliedVersion(profile_dir);
+  if (applied >= kDefaultsVersion) {
     return;
   }
 
+  // ---- Версия 2: кнопка настроек Avero закреплена на панели ----
+  {
+    CefRefPtr<CefListValue> pinned = CefListValue::Create();
+    pinned->SetString(0, kAveroExtensionId);
+    CefRefPtr<CefValue> v = CefValue::Create();
+    v->SetList(pinned);
+    Set(ctx, "extensions.pinned_extensions", v);
+  }
+
+  if (applied >= 1) {
+    SaveVersion(profile_dir);
+    return;  // настройки версии 1 уже применены раньше
+  }
+
+  // ---- Версия 1: защитные настройки ----
   // Блокировать сторонние cookies (слежка за пользователем между сайтами).
   Set(ctx, "profile.cookie_controls_mode", Int(1));
   // Режим «только HTTPS»: предупреждать перед открытием незащищённого сайта.

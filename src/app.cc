@@ -17,11 +17,9 @@
 #include "include/wrapper/cef_helpers.h"
 #include "src/client.h"
 #include "src/privacy.h"
+#include "src/settings.h"
 
 namespace {
-
-// Акцентный цвет Avero — из него Chrome строит палитру окна, вкладок и панели.
-constexpr cef_color_t kAccentColor = CefColorSetARGB(255, 0x5b, 0x6c, 0xff);
 
 // Папка, где лежит программа (рядом с ней — встроенное расширение avero_ext).
 std::string ExeDir() {
@@ -94,6 +92,11 @@ void SetDefaultSearch(CefRefPtr<CefRequestContext> ctx) {
 
 }  // namespace
 
+void AveroApp::OnRegisterCustomSchemes(
+    CefRawPtr<CefSchemeRegistrar> registrar) {
+  avero::RegisterAveroScheme(registrar);
+}
+
 void AveroApp::OnBeforeCommandLineProcessing(
     const CefString& process_type,
     CefRefPtr<CefCommandLine> command_line) {
@@ -123,9 +126,9 @@ void AveroApp::OnBeforeCommandLineProcessing(
 void AveroApp::OnContextInitialized() {
   CEF_REQUIRE_UI_THREAD();
 
-  // Тема: светлая/тёмная — как в Windows, цвета — от акцентного цвета Avero.
+  // Тема и акцентный цвет из настроек Avero (кнопка настроек на панели).
   CefRefPtr<CefRequestContext> ctx = CefRequestContext::GetGlobalContext();
-  ctx->SetChromeColorScheme(CEF_COLOR_VARIANT_TONAL_SPOT, kAccentColor);
+  avero::InitSettings(ctx);
   SetDefaultSearch(ctx);
   avero::ApplyPrivacyDefaults(ctx);
 
