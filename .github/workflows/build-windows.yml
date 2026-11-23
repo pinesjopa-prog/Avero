@@ -29,6 +29,15 @@ jobs:
       - name: Блокировщик рекламы и трекеров
         run: python tools/fetch_ubol.py third_party/ubol
 
+      # Версия: из файла VERSION, для тегов vX.Y.Z — из тега.
+      - name: Версия
+        shell: pwsh
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          if ("${{ github.ref }}" -like "refs/tags/v*") { $v = "${{ github.ref_name }}".Substring(1) }
+          "AVERO_VERSION=$v" >> $env:GITHUB_ENV
+          "Версия Avero: $v"
+
       - name: Настройка CMake
         run: cmake -S . -B build -A x64
 
@@ -46,7 +55,9 @@ jobs:
             --set-icon resources/icon.ico `
             --set-version-string "ProductName" "Avero" `
             --set-version-string "FileDescription" "Avero" `
-            --set-version-string "CompanyName" "Avero"
+            --set-version-string "CompanyName" "Avero" `
+            --set-file-version "$env:AVERO_VERSION" `
+            --set-product-version "$env:AVERO_VERSION"
           ./rcedit.exe build/src/Release/libcef.dll --set-icon resources/icon.ico
           pip install --quiet pefile
           python tools/check_icon.py build/src/Release/libcef.dll
@@ -62,7 +73,23 @@ jobs:
           Compress-Archive -Path package/Avero -DestinationPath Avero-Windows-x64.zip
           Get-ChildItem package/Avero | Select-Object Name, Length | Format-Table
 
-      - name: Артефакт (скачать во вкладке Actions)
+      # Установщик (Inno Setup есть на сборочных машинах GitHub; если нет — ставим).
+      - name: Установщик
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc /Qp "/DAppVersion=$env:AVERO_VERSION" installer\avero.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem dist | Select-Object Name, Length | Format-Table
+
+      - name: Артефакт — установщик (скачать во вкладке Actions)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Avero-Setup
+          path: dist/Avero-Setup-*.exe
+
+      - name: Артефакт — архив без установки
         uses: actions/upload-artifact@v4
         with:
           name: Avero-Windows-x64
@@ -72,4 +99,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: Avero-Windows-x64.zip
+          name: Avero ${{ env.AVERO_VERSION }}
+          files: |
+            dist/Avero-Setup-*.exe
+            Avero-Windows-x64.zip

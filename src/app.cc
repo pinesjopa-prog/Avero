@@ -49,7 +49,22 @@ bool FileExists(const std::string& path) {
 #endif
 }
 
-// Первый адрес сайта из командной строки (например, ссылка из другой программы).
+// Локальный файл → адрес file:///... (для «Открыть с помощью» и файлов .html/.pdf).
+std::string FileUrl(std::string path) {
+#if defined(OS_WIN)
+  for (char& c : path) {
+    if (c == '\\') {
+      c = '/';
+    }
+  }
+  return "file:///" + path;
+#else
+  return "file://" + path;
+#endif
+}
+
+// Что открыть при запуске: адрес из командной строки (ссылка из другой
+// программы, браузер по умолчанию) или локальный файл. Иначе — пусто.
 std::string UrlFromCommandLine(CefRefPtr<CefCommandLine> command_line) {
   const std::string url = command_line->GetSwitchValue("url").ToString();
   if (!url.empty()) {
@@ -59,8 +74,13 @@ std::string UrlFromCommandLine(CefRefPtr<CefCommandLine> command_line) {
   command_line->GetArguments(args);
   for (const auto& a : args) {
     const std::string s = a.ToString();
-    if (s.rfind("http://", 0) == 0 || s.rfind("https://", 0) == 0) {
-      return s;
+    for (const char* scheme : {"http://", "https://", "file://"}) {
+      if (s.rfind(scheme, 0) == 0) {
+        return s;
+      }
+    }
+    if (!s.empty() && FileExists(s)) {
+      return FileUrl(s);
     }
   }
   return std::string();
