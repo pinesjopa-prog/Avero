@@ -10,6 +10,7 @@
 #include <unistd.h>
 #endif
 
+#include "include/base/cef_logging.h"
 #include "include/cef_browser.h"
 #include "include/cef_command_line.h"
 #include "include/cef_request_context.h"
@@ -55,6 +56,32 @@ std::string UrlFromCommandLine(CefRefPtr<CefCommandLine> command_line) {
   return std::string();
 }
 
+// Поиск по умолчанию — DuckDuckGo (вместо Google), если пользователь ещё
+// не выбрал поисковик сам в настройках.
+void SetDefaultSearch(CefRefPtr<CefRequestContext> ctx) {
+  const char kPref[] = "default_search_provider_data.template_url_data";
+  CefRefPtr<CefValue> current = ctx->GetPreference(kPref);
+  if (current && current->GetType() == VTYPE_DICTIONARY &&
+      current->GetDictionary()->HasKey("url")) {
+    return;  // поисковик уже выбран
+  }
+  CefRefPtr<CefDictionaryValue> d = CefDictionaryValue::Create();
+  d->SetString("short_name", "DuckDuckGo");
+  d->SetString("keyword", "duckduckgo.com");
+  d->SetString("url", "https://duckduckgo.com/?q={searchTerms}");
+  d->SetString("suggestions_url",
+               "https://duckduckgo.com/ac/?q={searchTerms}&type=list");
+  d->SetString("favicon_url", "https://duckduckgo.com/favicon.ico");
+  d->SetString("input_encodings", "UTF-8");
+  d->SetBool("safe_for_autoreplace", false);
+  CefRefPtr<CefValue> v = CefValue::Create();
+  v->SetDictionary(d);
+  CefString error;
+  if (!ctx->CanSetPreference(kPref) || !ctx->SetPreference(kPref, v, error)) {
+    LOG(WARNING) << "Не удалось задать поиск по умолчанию: " << error.ToString();
+  }
+}
+
 }  // namespace
 
 void AveroApp::OnBeforeCommandLineProcessing(
@@ -81,8 +108,9 @@ void AveroApp::OnContextInitialized() {
   CEF_REQUIRE_UI_THREAD();
 
   // Тема: светлая/тёмная — как в Windows, цвета — от акцентного цвета Avero.
-  CefRequestContext::GetGlobalContext()->SetChromeColorScheme(
-      CEF_COLOR_VARIANT_TONAL_SPOT, kAccentColor);
+  CefRefPtr<CefRequestContext> ctx = CefRequestContext::GetGlobalContext();
+  ctx->SetChromeColorScheme(CEF_COLOR_VARIANT_TONAL_SPOT, kAccentColor);
+  SetDefaultSearch(ctx);
 
   std::string url =
       UrlFromCommandLine(CefCommandLine::GetGlobalCommandLine());

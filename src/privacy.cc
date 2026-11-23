@@ -30,7 +30,9 @@ void ApplyPrivacySwitches(CefRefPtr<CefCommandLine> command_line) {
       "OptimizationHintsFetching,MediaRouter,DialMediaRouteProvider,"
       "InterestFeedContentSuggestions,Translate,CertificateTransparencyComponentUpdater,"
       "AutofillServerCommunication,PrivacySandboxSettings4,"
-      "BrowsingTopics,Fledge,AttributionReportingCrossAppWeb";
+      "BrowsingTopics,Fledge,AttributionReportingCrossAppWeb,"
+      // Нижняя панель Chrome на странице новой вкладки.
+      "NtpFooter";
   command_line->AppendSwitchWithValue("disable-features", features);
 }
 

@@ -1,19 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Avero",
-  "description": "Встроенные функции браузера Avero: новая вкладка и поиск по умолчанию.",
+  "description": "Встроенные функции браузера Avero: страница новой вкладки.",
   "version": "0.2.0",
-  "icons": { "128": "icon.png" },
-  "chrome_url_overrides": { "newtab": "newtab.html" },
-  "chrome_settings_overrides": {
-    "search_provider": {
-      "name": "DuckDuckGo",
-      "keyword": "duckduckgo.com",
-      "search_url": "https://duckduckgo.com/?q={searchTerms}",
-      "suggest_url": "https://duckduckgo.com/ac/?q={searchTerms}&type=list",
-      "favicon_url": "https://duckduckgo.com/favicon.ico",
-      "encoding": "UTF-8",
-      "is_default": true
-    }
+  "icons": {
+    "128": "icon.png"
+  },
+  "chrome_url_overrides": {
+    "newtab": "newtab.html"
   }
 }
