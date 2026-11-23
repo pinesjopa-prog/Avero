@@ -1,5 +1,4 @@
-// Avero — уровень приложения: настройки Chromium, регистрация схемы avero://,
-// создание главного окна после инициализации CEF.
+// Avero — уровень приложения: настройки Chromium, тема, первое окно.
 #ifndef AVERO_SRC_APP_H_
 #define AVERO_SRC_APP_H_
 
@@ -13,17 +12,12 @@ class AveroApp : public CefApp, public CefBrowserProcessHandler {
   CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override {
     return this;
   }
-  void OnRegisterCustomSchemes(
-      CefRawPtr<CefSchemeRegistrar> registrar) override;
   void OnBeforeCommandLineProcessing(
       const CefString& process_type,
       CefRefPtr<CefCommandLine> command_line) override;
 
   // CefBrowserProcessHandler
   void OnContextInitialized() override;
-  bool OnAlreadyRunningAppRelaunch(
-      CefRefPtr<CefCommandLine> command_line,
-      const CefString& current_directory) override;
   CefRefPtr<CefClient> GetDefaultClient() override;
 
  private:

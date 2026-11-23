@@ -1,0 +1,20 @@
+:root { --bg: #f4f4f6; --surface: #fff; --text: #222226; --muted: #6b6b75; --accent: #5b6cff; --border: #e0e0e6; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #1b1b1f; --surface: #26262c; --text: #e6e6ea; --muted: #9a9aa5; --accent: #8090ff; --border: #33333b; }
+}
+html, body { margin: 0; height: 100%; }
+body {
+  display: grid; place-items: center;
+  background: var(--bg); color: var(--text);
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+}
+main { width: min(560px, 90vw); text-align: center; margin-top: -10vh; }
+#clock { font-size: 64px; font-weight: 300; letter-spacing: -1px; }
+#date { color: var(--muted); margin: 4px 0 28px; font-size: 15px; }
+form { display: flex; }
+input {
+  flex: 1; height: 46px; padding: 0 20px; border-radius: 23px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  font-size: 15px; font-family: inherit; outline: none;
+}
+input:focus { border-color: var(--accent); }

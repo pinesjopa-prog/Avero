@@ -3,79 +3,105 @@
 #include <string>
 #include <vector>
 
+#if defined(OS_WIN)
+#include <windows.h>
+#else
+#include <limits.h>
+#include <unistd.h>
+#endif
+
+#include "include/cef_browser.h"
 #include "include/cef_command_line.h"
+#include "include/cef_request_context.h"
 #include "include/wrapper/cef_helpers.h"
-#include "src/browser_window.h"
+#include "src/client.h"
 #include "src/privacy.h"
-#include "src/tab_client.h"
-#include "src/ui_scheme.h"
 
 namespace {
 
-// Адреса сайтов из командной строки (например, при открытии ссылки из другой программы).
-std::vector<std::string> UrlsFromCommandLine(
-    CefRefPtr<CefCommandLine> command_line) {
-  std::vector<std::string> urls;
+// Акцентный цвет Avero — из него Chrome строит палитру окна, вкладок и панели.
+constexpr cef_color_t kAccentColor = CefColorSetARGB(255, 0x5b, 0x6c, 0xff);
+
+// Папка, где лежит программа (рядом с ней — встроенное расширение avero_ext).
+std::string ExeDir() {
+#if defined(OS_WIN)
+  wchar_t buf[MAX_PATH];
+  const DWORD n = GetModuleFileNameW(nullptr, buf, MAX_PATH);
+  std::wstring path(buf, n);
+  path = path.substr(0, path.find_last_of(L"\\/"));
+  return CefString(path).ToString();
+#else
+  char buf[PATH_MAX];
+  const ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
+  std::string path(buf, n > 0 ? n : 0);
+  return path.substr(0, path.find_last_of('/'));
+#endif
+}
+
+// Первый адрес сайта из командной строки (например, ссылка из другой программы).
+std::string UrlFromCommandLine(CefRefPtr<CefCommandLine> command_line) {
+  const std::string url = command_line->GetSwitchValue("url").ToString();
+  if (!url.empty()) {
+    return url;
+  }
   std::vector<CefString> args;
   command_line->GetArguments(args);
   for (const auto& a : args) {
     const std::string s = a.ToString();
     if (s.rfind("http://", 0) == 0 || s.rfind("https://", 0) == 0) {
-      urls.push_back(s);
+      return s;
     }
   }
-  const std::string url = command_line->GetSwitchValue("url").ToString();
-  if (!url.empty()) {
-    urls.push_back(url);
-  }
-  return urls;
+  return std::string();
 }
 
 }  // namespace
 
-void AveroApp::OnRegisterCustomSchemes(
-    CefRawPtr<CefSchemeRegistrar> registrar) {
-  // Регистрируется во всех процессах (браузер, рендеры).
-  registrar->AddCustomScheme(
-      "avero", CEF_SCHEME_OPTION_STANDARD | CEF_SCHEME_OPTION_SECURE |
-                   CEF_SCHEME_OPTION_CORS_ENABLED |
-                   CEF_SCHEME_OPTION_FETCH_ENABLED);
-}
-
 void AveroApp::OnBeforeCommandLineProcessing(
     const CefString& process_type,
     CefRefPtr<CefCommandLine> command_line) {
-  if (process_type.empty()) {  // только главный процесс
-    avero::ApplyPrivacySwitches(command_line);
+  if (!process_type.empty()) {
+    return;  // только главный процесс
   }
+  avero::ApplyPrivacySwitches(command_line);
+
+  // Встроенное расширение Avero (новая вкладка, поиск DuckDuckGo).
+  // Дописываем к расширениям, переданным через --load-extension, если они есть.
+#if defined(OS_WIN)
+  const std::string ext = ExeDir() + "\\avero_ext";
+#else
+  const std::string ext = ExeDir() + "/avero_ext";
+#endif
+  std::string list = command_line->GetSwitchValue("load-extension").ToString();
+  list = list.empty() ? ext : list + "," + ext;
+  command_line->AppendSwitchWithValue("load-extension", list);
 }
 
 void AveroApp::OnContextInitialized() {
   CEF_REQUIRE_UI_THREAD();
-  avero::RegisterUISchemeHandler();
-  BrowserWindow::Create(
-      UrlsFromCommandLine(CefCommandLine::GetGlobalCommandLine()));
-}
 
-bool AveroApp::OnAlreadyRunningAppRelaunch(
-    CefRefPtr<CefCommandLine> command_line,
-    const CefString& current_directory) {
-  // Повторный запуск Avero: открываем ссылки во вкладках уже запущенного окна.
-  CefRefPtr<BrowserWindow> win = BrowserWindow::Get();
-  if (!win) {
-    BrowserWindow::Create(UrlsFromCommandLine(command_line));
-    return true;
+  // Тема: светлая/тёмная — как в Windows, цвета — от акцентного цвета Avero.
+  CefRequestContext::GetGlobalContext()->SetChromeColorScheme(
+      CEF_COLOR_VARIANT_TONAL_SPOT, kAccentColor);
+
+  std::string url =
+      UrlFromCommandLine(CefCommandLine::GetGlobalCommandLine());
+  if (url.empty()) {
+    url = "chrome://newtab/";  // подменяется страницей Avero
   }
-  std::vector<std::string> urls = UrlsFromCommandLine(command_line);
-  if (urls.empty()) {
-    win->NewTab(std::string(), true);
-  } else {
-    win->OpenUrls(urls);
-  }
-  return true;
+
+  // Обычное окно Chrome: родные вкладки, адресная строка, расширения.
+  CefWindowInfo window_info;
+  window_info.runtime_style = CEF_RUNTIME_STYLE_CHROME;
+#if defined(OS_WIN)
+  window_info.SetAsPopup(nullptr, "Avero");
+#endif
+  CefBrowserSettings settings;
+  CefBrowserHost::CreateBrowser(window_info, AveroClient::Get(), url, settings,
+                                nullptr, nullptr);
 }
 
 CefRefPtr<CefClient> AveroApp::GetDefaultClient() {
-  // Для браузеров, которые Chrome создаёт сам.
-  return TabClient::Get();
+  // Вкладки и окна, которые создаёт сам Chrome (Ctrl+T, Ctrl+N и т.д.).
+  return AveroClient::Get();
 }

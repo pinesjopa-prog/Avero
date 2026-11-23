@@ -2,12 +2,8 @@
 set(AVERO_SRCS
   app.cc
   app.h
-  browser_window.cc
-  browser_window.h
-  tab_client.cc
-  tab_client.h
-  ui_scheme.cc
-  ui_scheme.h
+  client.cc
+  client.h
   privacy.cc
   privacy.h
   )
@@ -26,9 +22,9 @@ ADD_LOGICAL_TARGET("libcef_lib" "${CEF_LIB_DEBUG}" "${CEF_LIB_RELEASE}")
 
 SET_CEF_TARGET_OUT_DIR()
 
-# Папка с интерфейсом (полоса вкладок, новая вкладка, настройки) рядом с программой.
-set(AVERO_UI_SRC "${CMAKE_SOURCE_DIR}/ui")
-set(AVERO_UI_OUT "${CEF_TARGET_OUT_DIR}/avero_ui")
+# Встроенное расширение Avero (новая вкладка, поиск) — папка avero_ext рядом с программой.
+set(AVERO_UI_SRC "${CMAKE_SOURCE_DIR}/resources/extension")
+set(AVERO_UI_OUT "${CEF_TARGET_OUT_DIR}/avero_ext")
 
 function(AVERO_COPY_UI target)
   add_custom_command(
