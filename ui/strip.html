@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' https: http: data:; style-src 'self'; script-src 'self'; connect-src 'self'">
+  <title>Avero</title>
+  <link rel="stylesheet" href="strip.css">
+</head>
+<body>
+  <div id="strip">
+    <div id="tabs" role="tablist"></div>
+    <button id="new-tab" class="icon-btn" title="Новая вкладка (Ctrl+T)" aria-label="Новая вкладка">
+      <svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>
+    </button>
+    <div class="drag-fill"></div>
+    <div id="window-controls">
+      <button id="win-min" title="Свернуть" aria-label="Свернуть">
+        <svg viewBox="0 0 16 16"><path d="M3.5 8h9"/></svg>
+      </button>
+      <button id="win-max" title="Развернуть" aria-label="Развернуть">
+        <svg class="i-max" viewBox="0 0 16 16"><rect x="3.5" y="3.5" width="9" height="9" rx="1"/></svg>
+        <svg class="i-restore" viewBox="0 0 16 16"><rect x="3.5" y="5.5" width="7" height="7" rx="1"/><path d="M5.5 5.5v-1a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-1"/></svg>
+      </button>
+      <button id="win-close" title="Закрыть" aria-label="Закрыть">
+        <svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+      </button>
+    </div>
+  </div>
+  <script src="strip.js"></script>
+</body>
+</html>

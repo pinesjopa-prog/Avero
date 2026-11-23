@@ -1,0 +1,53 @@
+name: Сборка Avero для Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Дистрибутив CEF (~350 МБ) кэшируется, пока не поменяется версия в CMakeLists.txt.
+      - name: Кэш CEF
+        uses: actions/cache@v4
+        with:
+          path: third_party/cef
+          key: cef-windows64-${{ hashFiles('CMakeLists.txt') }}
+
+      - name: Настройка CMake
+        run: cmake -S . -B build -A x64
+
+      - name: Сборка
+        run: cmake --build build --config Release --target Avero --parallel
+
+      - name: Упаковка
+        shell: pwsh
+        run: |
+          $out = "build/src/Release"
+          New-Item -ItemType Directory -Force -Path package/Avero | Out-Null
+          Copy-Item -Recurse "$out/*" package/Avero/
+          # Убираем файлы, нужные только для сборки.
+          Get-ChildItem package/Avero -Recurse -Include *.lib,*.exp,*.pdb,*.ilk | Remove-Item -Force
+          Compress-Archive -Path package/Avero -DestinationPath Avero-Windows-x64.zip
+          Get-ChildItem package/Avero | Select-Object Name, Length | Format-Table
+
+      - name: Артефакт (скачать во вкладке Actions)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Avero-Windows-x64
+          path: Avero-Windows-x64.zip
+
+      - name: Релиз (для тегов vX.Y.Z)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Avero-Windows-x64.zip
