@@ -34,7 +34,9 @@ jobs:
         run: cmake --build build --config Release --target Avero --parallel
 
       # Avero.exe — это bootstrap.exe из CEF со стандартной иконкой; ставим свою.
-      - name: Иконка и описание Avero.exe
+      # Иконку окна (панель задач, Alt+Tab) Chrome берёт из libcef.dll —
+      # ресурс 101 (IDR_MAINFRAME, первая группа иконок); меняем и её.
+      - name: Иконки Avero (программа, окно, панель задач)
         shell: pwsh
         run: |
           Invoke-WebRequest -Uri "https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe" -OutFile rcedit.exe
@@ -43,6 +45,9 @@ jobs:
             --set-version-string "ProductName" "Avero" `
             --set-version-string "FileDescription" "Avero" `
             --set-version-string "CompanyName" "Avero"
+          ./rcedit.exe build/src/Release/libcef.dll --set-icon resources/icon.ico
+          pip install --quiet pefile
+          python tools/check_icon.py build/src/Release/libcef.dll
 
       - name: Упаковка
         shell: pwsh

@@ -53,6 +53,21 @@ function(AVERO_COPY_UI target)
   add_dependencies(${target} AveroResources)
 endfunction()
 
+# Название «Avero» вместо «Chromium» в меню, заголовках окон и настройках
+# (языковые файлы locales/*.pak копируются из CEF при сборке — правим копии).
+find_package(Python3 COMPONENTS Interpreter)
+function(AVERO_BRAND target)
+  if(Python3_Interpreter_FOUND)
+    add_custom_command(
+      TARGET ${target} POST_BUILD
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/brand_paks.py"
+              "${CEF_TARGET_OUT_DIR}/locales"
+      VERBATIM)
+  else()
+    message(WARNING "Python 3 не найден: в интерфейсе останется название Chromium")
+  endif()
+endfunction()
+
 if(OS_LINUX)
   add_executable(${CEF_TARGET} ${AVERO_SRCS})
   SET_EXECUTABLE_TARGET_PROPERTIES(${CEF_TARGET})
@@ -69,6 +84,7 @@ if(OS_LINUX)
     COPY_FILES("${CEF_TARGET}" "libminigbm.so" "${CEF_BINARY_DIR}" "${CEF_TARGET_OUT_DIR}")
   endif()
   AVERO_COPY_UI(${CEF_TARGET})
+  AVERO_BRAND(${CEF_TARGET})
 endif()
 
 if(OS_WINDOWS)
@@ -91,4 +107,5 @@ if(OS_WINDOWS)
     SET_LPAC_ACLS("${CEF_TARGET}")
   endif()
   AVERO_COPY_UI(${CEF_TARGET})
+  AVERO_BRAND(${CEF_TARGET})
 endif()
