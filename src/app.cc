@@ -18,6 +18,7 @@
 #include "src/client.h"
 #include "src/privacy.h"
 #include "src/settings.h"
+#include "src/util.h"
 
 namespace {
 
@@ -105,20 +106,40 @@ void AveroApp::OnBeforeCommandLineProcessing(
   }
   avero::ApplyPrivacySwitches(command_line);
 
-  // Встроенные расширения: Avero (новая вкладка, очистка ссылок) и
-  // блокировщик рекламы и трекеров uBlock Origin Lite (если есть в сборке).
-  // Дописываем к расширениям, переданным через --load-extension, если они есть.
 #if defined(OS_WIN)
-  const std::string dir = ExeDir() + "\\";
+  const char sep = '\\';
 #else
-  const std::string dir = ExeDir() + "/";
+  const char sep = '/';
 #endif
-  std::string list = command_line->GetSwitchValue("load-extension").ToString();
-  for (const char* name : {"avero_ext", "avero_ubol"}) {
-    if (!FileExists(dir + name + "/manifest.json")) {
-      continue;
+  const std::string dir = ExeDir() + sep;
+
+  // Встроенное расширение Avero (настройки, новая вкладка, очистка ссылок)
+  // копируется в папку профиля, и туда записывается ключ этого запуска
+  // (token.js): по нему браузер узнаёт запросы окна настроек. Сайты файлы
+  // расширения прочитать не могут. Если скопировать не удалось, расширение
+  // загружается из папки программы (без ключа — без смены темы и цвета).
+  std::string avero_ext = dir + "avero_ext";
+  const std::string profile = profile_dir_.ToString();
+  if (!profile.empty() && FileExists(avero_ext + sep + "manifest.json")) {
+    const std::string copy = profile + sep + "Avero Extension";
+    const std::string token = avero::RandomToken();
+    if (avero::CopyDirectory(avero_ext, copy) &&
+        avero::WriteFileUtf8Path(copy + sep + "token.js",
+                                 "const AVERO_TOKEN = '" + token + "';\n")) {
+      avero_ext = copy;
+      avero::SetSettingsToken(token);
+    } else {
+      LOG(WARNING) << "Avero: не удалось скопировать расширение в профиль";
     }
-    list += (list.empty() ? "" : ",") + dir + name;
+  }
+
+  // Плюс блокировщик рекламы и трекеров uBlock Origin Lite (если есть в сборке).
+  // Дописываем к расширениям, переданным через --load-extension, если они есть.
+  std::string list = command_line->GetSwitchValue("load-extension").ToString();
+  for (const std::string& ext : {avero_ext, dir + "avero_ubol"}) {
+    if (FileExists(ext + sep + "manifest.json")) {
+      list += (list.empty() ? "" : ",") + ext;
+    }
   }
   command_line->AppendSwitchWithValue("load-extension", list);
 }

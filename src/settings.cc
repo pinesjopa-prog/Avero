@@ -131,6 +131,21 @@ CefRefPtr<CefResourceHandler> JsonResponse(int status,
                                       "application/json", headers, stream);
 }
 
+// Ответ на предварительный CORS-запрос: разрешаем только расширение Avero.
+CefRefPtr<CefResourceHandler> CorsPreflightResponse(const std::string& origin) {
+  CefRefPtr<OwnedString> empty = new OwnedString(std::string());
+  CefRefPtr<CefStreamReader> stream = CefStreamReader::CreateForHandler(
+      new CefByteReadHandler(nullptr, 0, empty));
+  CefResponse::HeaderMap headers;
+  headers.insert(std::make_pair("Access-Control-Allow-Origin", origin));
+  headers.insert(std::make_pair("Access-Control-Allow-Methods", "POST"));
+  headers.insert(std::make_pair("Access-Control-Allow-Headers",
+                                "Content-Type, X-Avero-Token"));
+  headers.insert(std::make_pair("Access-Control-Max-Age", "600"));
+  return new CefStreamResourceHandler(204, "No Content", "text/plain", headers,
+                                      stream);
+}
+
 std::string PostBody(CefRefPtr<CefRequest> request) {
   std::string body;
   CefRefPtr<CefPostData> post = request->GetPostData();
@@ -153,34 +168,63 @@ std::string PostBody(CefRefPtr<CefRequest> request) {
 // Снимок настроек для ответа /get (запрос приходит не из UI-потока).
 std::string g_settings_json = "{}";
 
+const std::string& AllowedOrigin() {
+  static const std::string origin =
+      std::string("chrome-extension://") + kAveroExtensionId;
+  return origin;
+}
+
+// Обработка запроса к avero://settings/*. |trusted| — запрос точно от
+// расширения Avero (в нём верный ключ текущего запуска).
+CefRefPtr<CefResourceHandler> HandleSettingsRequest(
+    CefRefPtr<CefRequest> request,
+    bool trusted) {
+  const std::string& origin = AllowedOrigin();
+  if (request->GetMethod().ToString() == "OPTIONS") {
+    return CorsPreflightResponse(origin);
+  }
+  if (!trusted || request->GetMethod().ToString() != "POST") {
+    return JsonResponse(403, "{\"error\":\"forbidden\"}", std::string());
+  }
+  const std::string url = request->GetURL().ToString();
+  if (url == "avero://settings/get") {
+    return JsonResponse(200, g_settings_json, origin);
+  }
+  if (url == "avero://settings/set") {
+    // Проверяем и применяем в UI-потоке; отвечаем тем, что получится.
+    Settings s;
+    MergeJson(g_settings_json, s);
+    MergeJson(PostBody(request), s);
+    g_settings_json = ToJson(s);
+    CefPostTask(TID_UI, base::BindOnce(&UpdateSettings, g_settings_json));
+    return JsonResponse(200, g_settings_json, origin);
+  }
+  return JsonResponse(404, "{\"error\":\"not found\"}", origin);
+}
+
+// Ключ текущего запуска (см. SetSettingsToken). Задаётся до запуска потоков.
+std::string g_token;
+
+// Сравнение за постоянное время — чтобы ключ нельзя было подобрать по задержке.
+bool TokenMatches(CefRefPtr<CefRequest> request) {
+  const std::string got = request->GetHeaderByName("X-Avero-Token").ToString();
+  if (g_token.empty() || got.size() != g_token.size()) {
+    return false;
+  }
+  unsigned char diff = 0;
+  for (size_t i = 0; i < got.size(); ++i) {
+    diff |= static_cast<unsigned char>(got[i] ^ g_token[i]);
+  }
+  return diff == 0;
+}
+
 class SettingsSchemeHandlerFactory : public CefSchemeHandlerFactory {
  public:
   CefRefPtr<CefResourceHandler> Create(CefRefPtr<CefBrowser> browser,
                                        CefRefPtr<CefFrame> frame,
                                        const CefString& scheme_name,
                                        CefRefPtr<CefRequest> request) override {
-    // Только от расширения Avero: сайты не могут менять настройки браузера.
-    const std::string allowed =
-        std::string("chrome-extension://") + kAveroExtensionId;
-    const std::string origin = request->GetHeaderByName("Origin").ToString();
-    if (origin != allowed || request->GetMethod() != "POST") {
-      return JsonResponse(403, "{\"error\":\"forbidden\"}", std::string());
-    }
-
-    const std::string url = request->GetURL().ToString();
-    if (url == "avero://settings/get") {
-      return JsonResponse(200, g_settings_json, origin);
-    }
-    if (url == "avero://settings/set") {
-      // Проверяем и применяем в UI-потоке; отвечаем тем, что получится.
-      Settings s;
-      MergeJson(g_settings_json, s);
-      MergeJson(PostBody(request), s);
-      g_settings_json = ToJson(s);
-      CefPostTask(TID_UI, base::BindOnce(&UpdateSettings, g_settings_json));
-      return JsonResponse(200, g_settings_json, origin);
-    }
-    return JsonResponse(404, "{\"error\":\"not found\"}", origin);
+    return HandleSettingsRequest(request, TokenMatches(request));
   }
 
  private:
@@ -188,6 +232,10 @@ class SettingsSchemeHandlerFactory : public CefSchemeHandlerFactory {
 };
 
 }  // namespace
+
+void SetSettingsToken(const std::string& token) {
+  g_token = token;
+}
 
 void RegisterAveroScheme(CefRawPtr<CefSchemeRegistrar> registrar) {
   registrar->AddCustomScheme(

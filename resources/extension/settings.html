@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Настройки Avero</title>
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <header>
+    <img src="icon.png" alt="" width="20" height="20">
+    <h1>Настройки Avero</h1>
+  </header>
+
+  <section>
+    <h2>Тема</h2>
+    <div class="segmented" id="mode" role="radiogroup" aria-label="Тема">
+      <button data-value="system" role="radio">Авто</button>
+      <button data-value="light" role="radio">Светлая</button>
+      <button data-value="dark" role="radio">Тёмная</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Цвет</h2>
+    <div class="swatches" id="accent" role="radiogroup" aria-label="Акцентный цвет"></div>
+  </section>
+
+  <section>
+    <h2>Фон новой вкладки</h2>
+    <div class="swatches backgrounds" id="background" role="radiogroup" aria-label="Фон новой вкладки"></div>
+    <label class="file-btn">
+      <input type="file" id="bg-file" accept="image/*">
+      Своя картинка…
+    </label>
+  </section>
+
+  <section>
+    <h2>Шрифт страниц</h2>
+    <select id="font" aria-label="Шрифт страниц">
+      <option value="">По умолчанию</option>
+    </select>
+    <div class="row">
+      <input type="range" id="font-size" min="12" max="24" step="1" aria-label="Размер шрифта">
+      <span id="font-size-value"></span>
+    </div>
+  </section>
+
+  <footer>
+    <button id="reset" class="link">Сбросить всё</button>
+    <span id="status" aria-live="polite"></span>
+  </footer>
+
+  <!-- token.js создаёт браузер при запуске (ключ для смены темы и цвета). -->
+  <script src="token.js"></script>
+  <script src="backgrounds.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>

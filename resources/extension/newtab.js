@@ -9,3 +9,29 @@ function tick() {
 }
 tick();
 setInterval(tick, 1000);
+
+// Фон из настроек Avero (кнопка на панели). Обновляется сразу при смене.
+async function applyBackground() {
+  const { ntpBackground = 'none', ntpImage } =
+    await chrome.storage.local.get(['ntpBackground', 'ntpImage']);
+  let css = '';
+  let dark = false;
+  if (ntpBackground === 'image' && ntpImage) {
+    css = `url("${ntpImage}")`;
+    dark = true;
+  } else {
+    const preset = AVERO_BACKGROUNDS.find((b) => b.id === ntpBackground);
+    css = preset ? preset.css : '';
+    dark = AVERO_DARK_BACKGROUNDS.has(ntpBackground);
+  }
+  document.body.style.background = css;
+  if (css) {
+    document.body.style.backgroundSize = 'cover';
+    document.body.style.backgroundPosition = 'center';
+  }
+  document.body.classList.toggle('on-dark', dark);
+}
+applyBackground();
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && (changes.ntpBackground || changes.ntpImage)) applyBackground();
+});

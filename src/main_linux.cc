@@ -51,6 +51,7 @@ int main(int argc, char* argv[]) {
                                   ? command_line->GetSwitchValue("profile-dir").ToString()
                                   : ProfileDir();
   CefString(&settings.root_cache_path) = profile;
+  app->SetProfileDir(profile);
   CefString(&settings.cache_path) = profile;
   settings.persist_session_cookies = true;
 

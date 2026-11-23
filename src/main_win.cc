@@ -48,6 +48,7 @@ int RunMain(HINSTANCE hInstance, void* sandbox_info) {
           ? command_line->GetSwitchValue("profile-dir").ToWString()
           : ProfileDir();
   CefString(&settings.root_cache_path) = profile;
+  app->SetProfileDir(profile);
   CefString(&settings.cache_path) = profile;
   settings.persist_session_cookies = true;
 

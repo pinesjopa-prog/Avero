@@ -8,6 +8,9 @@ class AveroApp : public CefApp, public CefBrowserProcessHandler {
  public:
   AveroApp() = default;
 
+  // Папка профиля (root_cache_path). Задаётся до CefInitialize.
+  void SetProfileDir(const CefString& dir) { profile_dir_ = dir; }
+
   // CefApp
   CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override {
     return this;
@@ -23,6 +26,8 @@ class AveroApp : public CefApp, public CefBrowserProcessHandler {
   CefRefPtr<CefClient> GetDefaultClient() override;
 
  private:
+  CefString profile_dir_;
+
   IMPLEMENT_REFCOUNTING(AveroApp);
 };
 

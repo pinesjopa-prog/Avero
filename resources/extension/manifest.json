@@ -1,19 +1,38 @@
 {
   "manifest_version": 3,
   "name": "Avero",
-  "description": "Встроенные функции браузера Avero: страница новой вкладки, очистка ссылок от трекинговых меток.",
-  "version": "0.3.0",
+  "description": "Настройки Avero (тема, цвет, фон, шрифт), страница новой вкладки, очистка ссылок от трекинговых меток.",
+  "version": "0.4.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA43aJo9C+PtU3yzoKx5DwtfAr+k8uXWimqAt3Re4zmqXO1g4+EshYG/ugOI6LmkdBHxHw1BmAXxLbRP54RyVRzftqVutDYiB64quOWvz9QyEeRPBZmSTMWH4U8Tx9VqluEfoFji5XRZda0gn/hx8v3kmYf98O+PqGjIkyjgMS84nYQnAlN1vSFH0qXlh5qYCp6VoKInJ22FTz61vJA1yF7LygYOPJ9MTem+peW7rHP2Y1/jaJ43sEGBZ/zogSCsUSXfFVZAPy9Zvjsl3Rjv6eix93ClAFJz92gd+TsmHTWI9S+dvPQj59h5xujWV8auJUk/XUtIZHjGYK8Old/IiOPwIDAQAB",
   "icons": {
     "128": "icon.png"
+  },
+  "action": {
+    "default_title": "Настройки Avero",
+    "default_popup": "settings.html",
+    "default_icon": {
+      "128": "icon.png"
+    }
   },
   "chrome_url_overrides": {
     "newtab": "newtab.html"
   },
-  "permissions": ["declarativeNetRequestWithHostAccess"],
-  "host_permissions": ["<all_urls>"],
+  "permissions": [
+    "declarativeNetRequestWithHostAccess",
+    "storage",
+    "unlimitedStorage",
+    "fontSettings"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
   "declarative_net_request": {
     "rule_resources": [
-      { "id": "clean_urls", "enabled": true, "path": "clean_urls.json" }
+      {
+        "id": "clean_urls",
+        "enabled": true,
+        "path": "clean_urls.json"
+      }
     ]
   }
 }

@@ -1,0 +1,63 @@
+:root {
+  --bg: #ffffff; --surface: #f3f3f6; --surface-hover: #e8e8ee;
+  --text: #1f1f23; --muted: #6b6b75; --border: #dedee4; --accent: #5b6cff;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #26262c; --surface: #303037; --surface-hover: #3a3a42;
+          --text: #e8e8ec; --muted: #a0a0aa; --border: #3d3d45; --accent: #8090ff; }
+}
+* { box-sizing: border-box; }
+body {
+  width: 340px; margin: 0; padding: 14px 16px 12px;
+  background: var(--bg); color: var(--text);
+  font: 13px/1.35 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+h1 { font-size: 15px; font-weight: 600; margin: 0; }
+h2 { font-size: 12px; font-weight: 600; color: var(--muted); margin: 14px 0 7px; }
+button, select, input { font: inherit; color: inherit; }
+
+.segmented { display: flex; background: var(--surface); border-radius: 8px; padding: 3px; gap: 3px; }
+.segmented button {
+  flex: 1; border: 0; background: transparent; border-radius: 6px; padding: 6px 4px; cursor: pointer;
+}
+.segmented button:hover { background: var(--surface-hover); }
+.segmented button[aria-checked="true"] { background: var(--bg); box-shadow: 0 1px 2px rgb(0 0 0 / .15); font-weight: 600; }
+
+.swatches { display: grid; grid-template-columns: repeat(9, 1fr); gap: 7px; }
+.swatches button {
+  aspect-ratio: 1; width: 100%; border-radius: 50%; border: 1px solid var(--border);
+  cursor: pointer; padding: 0; position: relative;
+}
+.swatches button[aria-checked="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.swatches .custom {
+  background: conic-gradient(red, yellow, lime, aqua, blue, magenta, red);
+  overflow: hidden;
+}
+.swatches .custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.backgrounds { grid-template-columns: repeat(5, 1fr); }
+.backgrounds button { aspect-ratio: 16 / 10; border-radius: 6px; }
+.backgrounds .none {
+  background: repeating-linear-gradient(45deg, var(--surface), var(--surface) 4px, var(--bg) 4px, var(--bg) 8px);
+}
+.backgrounds .image { background-size: cover; background-position: center; }
+
+.file-btn {
+  display: inline-block; margin-top: 8px; padding: 6px 10px; border-radius: 6px;
+  background: var(--surface); cursor: pointer;
+}
+.file-btn:hover { background: var(--surface-hover); }
+.file-btn input { display: none; }
+
+select {
+  width: 100%; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--surface);
+}
+.row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.row input[type=range] { flex: 1; accent-color: var(--accent); }
+#font-size-value { width: 44px; text-align: right; color: var(--muted); }
+
+footer { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; }
+.link { border: 0; background: none; color: var(--muted); padding: 0; cursor: pointer; text-decoration: underline; }
+#status { color: var(--muted); font-size: 12px; }
