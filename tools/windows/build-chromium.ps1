@@ -15,6 +15,19 @@
     -Jobs      сколько файлов собирать одновременно. 8 — для 16 ГБ памяти;
                если сборка падает с нехваткой памяти, запустите с -Jobs 6.
     -SkipSync  не скачивать исходники заново (только пересобрать).
+    -Compact   сжать исходники средствами Windows (NTFS): минус ~30–40% места.
+               Один раз, около часа; сборка от этого почти не замедляется.
+    -Clean     ничего не собирать, только освободить место: удалить
+               промежуточные файлы сборки (~20–40 ГБ). Готовый браузер
+               (<Root>\browser) и исходники остаются; следующая сборка
+               будет полной (часы, а не минуты).
+
+  Экономия места (делается всегда):
+    • скачивается только нужная версия, без истории изменений;
+    • без отладочных символов (они заняли бы ещё десятки ГБ);
+    • готовый браузер копируется в <Root>\browser (~0,5 ГБ) — его можно
+      запускать и после -Clean;
+    • временные файлы удаляются после сборки.
 
   Скрипт можно запускать повторно: уже скачанное и собранное он продолжит,
   а не начнёт сначала. Журнал и итоги — в папке <Root>\logs.
@@ -26,7 +39,9 @@ param(
   [string]$Root = "D:\avero-build",
   [string]$Version = "",
   [int]$Jobs = 8,
-  [switch]$SkipSync
+  [switch]$SkipSync,
+  [switch]$Compact,
+  [switch]$Clean
 )
 
 $ErrorActionPreference = "Stop"
@@ -80,6 +95,18 @@ function Run([string]$name, [scriptblock]$block) {
   Note "Готово: $name — $mins мин."
 }
 
+# Сколько места свободно и сколько занимает готовый браузер (быстро:
+# не обходим сотни тысяч файлов исходников).
+function Report-Space {
+  $browserGb = 0
+  if (Test-Path "$Root\browser") {
+    $browserGb = [math]::Round(((Get-ChildItem "$Root\browser" -Recurse -File |
+                                  Measure-Object Length -Sum).Sum) / 1GB, 1)
+  }
+  Note ("Готовый браузер: {0} ГБ. Свободно на диске {1}: {2} ГБ" -f `
+        $browserGb, $drive.Name, [math]::Round((Get-PSDrive $drive.Name).Free / 1GB))
+}
+
 # Компьютер не уйдёт в сон, пока работает скрипт (настройки питания не меняются).
 Add-Type -Namespace Avero -Name Power -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("kernel32.dll")]
@@ -104,6 +131,19 @@ try {
   } catch {}
   Note "Компьютер: $($cpu.Name), потоков: $($cpu.NumberOfLogicalProcessors), память: $ramGb ГБ"
   Note "Диск $($drive.Name): свободно $freeGb ГБ, тип: $disk"
+
+  # ---- Режим -Clean: только освободить место.
+  if ($Clean) {
+    Say "==> Удаляю промежуточные файлы сборки и временные файлы"
+    foreach ($dir in @("$Root\chromium\src\out", "$Root\tmp")) {
+      if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
+    }
+    New-Item -ItemType Directory -Force -Path "$Root\tmp" | Out-Null
+    Report-Space
+    Note "Готово. Готовый браузер остался в $Root\browser; следующая сборка будет полной."
+    Save-Summary
+    return
+  }
 
   if ($drive.Name -eq "C") {
     Write-Warning "Рабочая папка на диске C:. Вы просили собирать на другом диске — укажите -Root, например D:\avero-build"
@@ -203,6 +243,31 @@ target_os = ["win"]
     Run "Подготовка исходников (hooks)" { & "$depot\gclient.bat" runhooks }
   }
 
+  # Сжимаем один раз на каждую версию исходников (повторный проход по сотням
+  # тысяч файлов на HDD занял бы лишние полчаса).
+  $compactMark = "$Root\cache\compacted-$Version"
+  if ($Compact -and -not (Test-Path $compactMark)) {
+    # Сжатие NTFS: файлы остаются обычными, Windows распаковывает их на лету.
+    # Папку сборки (out) не сжимаем — туда идёт постоянная запись.
+    Say "==> Сжатие исходников (около часа)"
+    $t0 = Get-Date
+    $before = (Get-PSDrive $drive.Name).Free
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $targets = @(Get-ChildItem "$work\src" -Directory | Where-Object Name -ne "out" |
+                 ForEach-Object FullName) + "$Root\depot_tools"
+    foreach ($dir in $targets) {
+      Write-Host "  $dir"
+      & compact.exe /c /s:"$dir" /i /q | Out-Null
+    }
+    & compact.exe /c /i /q "$work\src\*" | Out-Null      # файлы в корне src
+    $ErrorActionPreference = $old
+    $savedGb = [math]::Round(((Get-PSDrive $drive.Name).Free - $before) / 1GB)
+    Note ("Готово: сжатие — {0} мин., освобождено {1} ГБ" -f `
+          [math]::Round(((Get-Date) - $t0).TotalMinutes, 1), $savedGb)
+    New-Item -ItemType File -Force -Path $compactMark | Out-Null
+  }
+
   # ------------------------------------------------------------ настройки сборки
   Set-Location "$work\src"
   $out = "out\Avero"
@@ -231,16 +296,35 @@ enable_widevine = true
     & "$depot\autoninja.bat" -C $out chrome -j $Jobs
   }
 
+  # ------------------------------------------------------------ готовый браузер
+  # Копируем только файлы, нужные для запуска (~0,5 ГБ), в отдельную папку:
+  # так браузер работает и после удаления промежуточных файлов (-Clean).
+  Say "==> Копирую готовый браузер в $Root\browser"
+  $browser = "$Root\browser"
+  if (Test-Path $browser) { Remove-Item -Recurse -Force $browser }
+  New-Item -ItemType Directory -Force -Path $browser | Out-Null
+  Get-ChildItem "$work\src\$out" -File |
+    Where-Object { $_.Extension -in ".exe", ".dll", ".pak", ".bin", ".dat", ".manifest", ".json" } |
+    Copy-Item -Destination $browser
+  foreach ($dir in @("locales", "MEIPreload", "PrivacySandboxAttestationsPreloaded")) {
+    if (Test-Path "$work\src\$out\$dir") {
+      Copy-Item -Recurse "$work\src\$out\$dir" "$browser\$dir"
+    }
+  }
+  # Временные файлы сборки больше не нужны.
+  Get-ChildItem "$Root\tmp" -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+
   # ------------------------------------------------------------ итог
   $total = [math]::Round(((Get-Date) - $started).TotalHours, 1)
   $usedGb = $freeGb - [math]::Round((Get-PSDrive $drive.Name).Free / 1GB)
   Note "УСПЕХ. Всего: $total ч. За этот запуск занято на диске: $usedGb ГБ."
+  Report-Space
   Save-Summary
 
   # Файл для запуска собранного Chromium с отдельным тестовым профилем
   # и страницей проверки видео (всё в рабочей папке, путь латиницей).
   Copy-Item "$PSScriptRoot\codecs-test.html" "$Root\codecs-test.html" -Force
-  $chrome = "$work\src\$out\chrome.exe"
+  $chrome = "$browser\chrome.exe"
   $page = "file:///" + ("$Root\codecs-test.html" -replace '\\', '/')
   @"
 @echo off
@@ -251,6 +335,7 @@ start "" "$chrome" --user-data-dir="$Root\test-profile" "$page"
   Write-Host "Готово! Сейчас откроется собранный Chromium со страницей проверки видео." -ForegroundColor Green
   Write-Host "Потом его можно запускать файлом $Root\run-test-chromium.cmd" -ForegroundColor Green
   Write-Host "Пришлите мне файл $summaryPath" -ForegroundColor Green
+  Write-Host "Освободить ~20–40 ГБ (следующая сборка будет полной): запустите эту же команду с -Clean" -ForegroundColor Green
   & "$Root\run-test-chromium.cmd"
 }
 catch {
