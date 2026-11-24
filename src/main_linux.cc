@@ -66,13 +66,22 @@ int main(int argc, char* argv[]) {
   avero::ShutdownEconomy();
   CefShutdown();
   if (avero::RestartRequested()) {
-    // «Перезапустить» в настройках Avero: запускаем программу заново —
-    // с теми же параметрами, но без адресов (вкладки восстановит сеанс).
-    std::vector<char*> args = {argv[0]};
-    for (int i = 1; i < argc; ++i) {
-      if (std::string(argv[i]).rfind("--", 0) == 0) {
-        args.push_back(argv[i]);
+    // «Перезапустить» в настройках Avero: запускаем программу заново.
+    // Переносим только известные безопасные параметры (белый список), а не
+    // всю командную строку: в ней может быть ссылка, составленная так, чтобы
+    // часть её выглядела как параметр браузера. Вкладки восстановит сеанс.
+    std::vector<std::string> keep = {argv[0]};
+    for (const char* name : {"profile-dir", "no-sandbox", "disable-gpu"}) {
+      if (!command_line->HasSwitch(name)) {
+        continue;
       }
+      const std::string value = command_line->GetSwitchValue(name).ToString();
+      keep.push_back(std::string("--") + name +
+                     (value.empty() ? std::string() : "=" + value));
+    }
+    std::vector<char*> args;
+    for (std::string& a : keep) {
+      args.push_back(a.data());
     }
     args.push_back(nullptr);
     execv("/proc/self/exe", args.data());

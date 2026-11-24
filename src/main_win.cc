@@ -3,7 +3,6 @@
 // Avero.exe (bootstrap.exe из CEF), который вызывает RunWinMain.
 #include <windows.h>
 
-#include <shellapi.h>
 #include <shlobj.h>
 
 #include <string>
@@ -63,20 +62,29 @@ int RunMain(HINSTANCE hInstance, void* sandbox_info) {
   CefShutdown();
   if (avero::RestartRequested()) {
     // «Перезапустить» в настройках Avero: запускаем Avero.exe заново
-    // с той же командной строкой (CefShutdown уже освободил профиль).
-    // Те же параметры, но без адресов (вкладки восстановит сеанс).
+    // (CefShutdown уже освободил профиль). Вкладки восстановит сеанс.
+    // Переносим только известные безопасные параметры (белый список), а не
+    // всю командную строку: при открытии ссылки из другой программы в ней
+    // есть адрес, который мог быть составлен так, чтобы при повторном
+    // разборе часть его стала параметром браузера (например, подключила
+    // чужое расширение). Значения берутся из разбора Chromium, который
+    // учитывает --single-argument.
     wchar_t exe[MAX_PATH];
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     std::wstring cmd = L"\"" + std::wstring(exe) + L"\"";
-    int argc = 0;
-    if (LPWSTR* argv = CommandLineToArgvW(::GetCommandLineW(), &argc)) {
-      for (int i = 1; i < argc; ++i) {
-        const std::wstring a = argv[i];
-        if (a.rfind(L"--", 0) == 0) {
-          cmd += L" \"" + a + L"\"";
-        }
+    for (const wchar_t* name : {L"profile-dir", L"disable-gpu"}) {
+      if (!command_line->HasSwitch(name)) {
+        continue;
       }
-      LocalFree(argv);
+      const std::wstring value = command_line->GetSwitchValue(name).ToWString();
+      // В путях Windows кавычек не бывает; на всякий случай отбрасываем такие значения.
+      if (value.find(L'"') != std::wstring::npos) {
+        continue;
+      }
+      cmd += L" --" + std::wstring(name);
+      if (!value.empty()) {
+        cmd += L"=\"" + value + L"\"";
+      }
     }
     STARTUPINFOW si = {sizeof(si)};
     PROCESS_INFORMATION pi = {};
