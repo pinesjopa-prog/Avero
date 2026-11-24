@@ -110,6 +110,16 @@ ninja -C build Avero
 ```
 
 ## Лицензии сторонних компонентов
-- CEF / Chromium — BSD-подобные лицензии (`LICENSE.txt`, `CREDITS.html` в дистрибутиве CEF).
-- uBlock Origin Lite — GPLv3, поставляется без изменений; исходный код:
-  https://github.com/gorhill/uBlock (папка `platform/mv3`).
+Тексты лицензий прикладываются к каждой сборке: `THIRD_PARTY_NOTICES.txt` и папка `licenses`.
+- CEF — BSD (`licenses/CEF-LICENSE.txt`); Chromium — BSD и лицензии его частей
+  (`licenses/Chromium-CREDITS.html`, также `chrome://credits`).
+- uBlock Origin Lite — GPLv3 (`avero_ubol/LICENSE.txt`), поставляется без изменений; исходный код:
+  https://github.com/uBlockOrigin/uBOL-home.
+
+## Безопасность сборки
+- Сборка на GitHub работает с правами только на чтение; право записи есть лишь у
+  отдельной задачи публикации версии по тегу.
+- Сторонние действия GitHub закреплены по хешу коммита; `rcedit` и `pefile`
+  проверяются по SHA-256, CEF — по SHA-1 от его авторов.
+- При перезапуске из настроек Avero переносит только параметры из белого списка
+  (`--profile-dir`), а не всю командную строку.
