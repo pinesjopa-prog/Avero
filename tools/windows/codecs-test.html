@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Проверка видео — Avero</title>
+<style>
+  body { font: 16px/1.5 "Segoe UI", system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; }
+  table { border-collapse: collapse; width: 100%; }
+  td { padding: 6px 10px; border-bottom: 1px solid #ddd; }
+  .ok { color: #1a7f37; font-weight: 600; }
+  .no { color: #c62828; font-weight: 600; }
+  .wait { color: #888; }
+  small { color: #666; }
+</style>
+</head>
+<body>
+<h1>Проверка видео</h1>
+<p>Для аниме-сайтов нужны <b>H.264</b> и <b>AAC</b>. Для Кинопоиска, Okko и Crunchyroll — ещё и <b>Widevine</b>.</p>
+<table id="t"></table>
+<p><small>Widevine скачивается с серверов Google через несколько минут после первого запуска.
+Если он «нет», откройте <code>chrome://components</code>, найдите «Widevine Content Decryption Module»,
+нажмите «Check for update» и обновите эту страницу.</small></p>
+<script>
+'use strict';
+const tests = [
+  ['H.264 (видео на большинстве сайтов)', 'video/mp4; codecs="avc1.42E01E"'],
+  ['H.264 High (HD-видео)', 'video/mp4; codecs="avc1.640028"'],
+  ['AAC (звук)', 'audio/mp4; codecs="mp4a.40.2"'],
+  ['VP9 (YouTube)', 'video/webm; codecs="vp9"'],
+  ['AV1 (YouTube)', 'video/mp4; codecs="av01.0.05M.08"'],
+  ['Opus (звук YouTube)', 'audio/webm; codecs="opus"'],
+];
+const t = document.getElementById('t');
+function row(name, ok, text) {
+  const tr = t.insertRow();
+  tr.insertCell().textContent = name;
+  const c = tr.insertCell();
+  c.textContent = text || (ok ? 'есть' : 'нет');
+  c.className = ok === null ? 'wait' : ok ? 'ok' : 'no';
+  return c;
+}
+for (const [name, type] of tests) row(name, MediaSource.isTypeSupported(type));
+const wv = row('Widevine (защищённое видео)', null, 'проверяю…');
+navigator.requestMediaKeySystemAccess('com.widevine.alpha', [{
+  initDataTypes: ['cenc'],
+  videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.42E01E"' }],
+}]).then(() => { wv.textContent = 'есть'; wv.className = 'ok'; },
+        () => { wv.textContent = 'нет'; wv.className = 'no'; });
+</script>
+</body>
+</html>
