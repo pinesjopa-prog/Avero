@@ -1,0 +1,20 @@
+Avero — сторонние компоненты и их лицензии
+==========================================
+
+Avero построен на свободных компонентах. Их лицензии разрешают
+распространение при условии, что тексты лицензий приложены к программе.
+
+1. Chromium Embedded Framework (CEF)
+   Лицензия: BSD 3-Clause. Текст: licenses\CEF-LICENSE.txt
+   https://bitbucket.org/chromiumembedded/cef
+
+2. Chromium (движок браузера, входит в CEF: libcef.dll и др.)
+   Лицензии: BSD и лицензии его составных частей.
+   Полный список: licenses\Chromium-CREDITS.html
+   (также доступен в браузере по адресу chrome://credits)
+   https://www.chromium.org
+
+3. uBlock Origin Lite (встроенный блокировщик рекламы и трекеров, папка avero_ubol)
+   Лицензия: GNU GPL версии 3. Текст: avero_ubol\LICENSE.txt
+   Исходный код: https://github.com/uBlockOrigin/uBOL-home
+   Avero распространяет его без изменений как отдельную программу.

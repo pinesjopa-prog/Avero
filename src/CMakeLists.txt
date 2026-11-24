@@ -41,7 +41,13 @@ set(AVERO_UBOL_OUT "${CEF_TARGET_OUT_DIR}/avero_ubol")
 # пересборке программы: иначе правки в расширениях не попадали бы в сборку.
 set(AVERO_RES_COMMANDS
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${AVERO_UI_SRC}" "${AVERO_UI_OUT}"
-  COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_SOURCE_DIR}/resources/icon.png" "${AVERO_UI_OUT}/icon.png")
+  COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_SOURCE_DIR}/resources/icon.png" "${AVERO_UI_OUT}/icon.png"
+  # Лицензии сторонних компонентов: их тексты обязательно прикладываются
+  # к программе (CEF — BSD, Chromium — список лицензий всех его частей).
+  COMMAND ${CMAKE_COMMAND} -E make_directory "${CEF_TARGET_OUT_DIR}/licenses"
+  COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_SOURCE_DIR}/resources/THIRD_PARTY_NOTICES.txt" "${CEF_TARGET_OUT_DIR}/THIRD_PARTY_NOTICES.txt"
+  COMMAND ${CMAKE_COMMAND} -E copy "${CEF_ROOT}/LICENSE.txt" "${CEF_TARGET_OUT_DIR}/licenses/CEF-LICENSE.txt"
+  COMMAND ${CMAKE_COMMAND} -E copy "${CEF_ROOT}/CREDITS.html" "${CEF_TARGET_OUT_DIR}/licenses/Chromium-CREDITS.html")
 if(EXISTS "${AVERO_UBOL_SRC}/manifest.json")
   list(APPEND AVERO_RES_COMMANDS
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${AVERO_UBOL_SRC}" "${AVERO_UBOL_OUT}")
