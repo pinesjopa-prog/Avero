@@ -187,6 +187,7 @@ try {
   $env:CIPD_CACHE_DIR = "$Root\cache\cipd"
   $env:DEPOT_TOOLS_WIN_TOOLCHAIN = "0"     # использовать установленную Visual Studio
   $env:DEPOT_TOOLS_METRICS = "0"           # не отправлять статистику в Google
+  $env:PYTHONUTF8 = "0"                    # на русской Windows icacls выводит OEM-кириллицу, PYTHONUTF8=1 ломает set_lpac_acls
   $depot = "$Root\depot_tools"
   $env:PATH = "$depot;$env:PATH"
 
@@ -287,6 +288,8 @@ chrome_pgo_phase = 0
 proprietary_codecs = true
 ffmpeg_branding = "Chrome"
 enable_widevine = true
+# Используем локальный ninja (siso может отсутствовать при shallow sync).
+use_siso = false
 "@ | Set-Content -Path "$out\args.gn" -Encoding ASCII
 
   Run "Настройка сборки (gn gen)" { & "$depot\gn.bat" gen $out }

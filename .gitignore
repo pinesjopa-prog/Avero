@@ -4,3 +4,5 @@ out/
 *.log
 dist/
 package/
+__pycache__/
+*.pyc

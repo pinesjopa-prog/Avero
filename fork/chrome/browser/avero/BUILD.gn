@@ -1,0 +1,41 @@
+# Avero browser customization module.
+
+source_set("avero_startup") {
+  sources = [
+    "avero_startup.cc",
+    "avero_startup.h",
+  ]
+
+  deps = [
+    "//base",
+    "//chrome/common:constants",
+    "//chrome/common:non_code_constants",
+    "//chrome/install_static:install_static_util",
+  ]
+}
+
+source_set("avero") {
+  sources = [
+    "avero_browser.cc",
+    "avero_browser.h",
+  ]
+
+  public_deps = [
+    ":avero_startup",
+  ]
+
+  deps = [
+    "//base",
+    "//chrome/browser:browser_process",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/themes",
+    "//components/prefs",
+    "//content/public/browser",
+    "//mojo/public/cpp/bindings",
+    "//mojo/public/cpp/system",
+    "//net",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
+    "//url",
+  ]
+}

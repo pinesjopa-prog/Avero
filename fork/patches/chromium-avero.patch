@@ -1,0 +1,189 @@
+diff --git a/chrome/app/BUILD.gn b/chrome/app/BUILD.gn
+index fec2772c4e..06dab6eec2 100644
+--- a/chrome/app/BUILD.gn
++++ b/chrome/app/BUILD.gn
+@@ -165,6 +165,7 @@ static_library("test_support") {
+     "//chrome/browser:process_singleton",
+     "//chrome/browser:shell_integration",
+     "//chrome/browser:startup_data",
++    "//chrome/browser/avero:avero_startup",
+     "//chrome/browser/diagnostics",
+     "//chrome/browser/lifetime",
+     "//chrome/browser/policy:path_parser",
+diff --git a/chrome/app/chrome_main_delegate.cc b/chrome/app/chrome_main_delegate.cc
+index 33a3b3844a..9a7b15aef1 100644
+--- a/chrome/app/chrome_main_delegate.cc
++++ b/chrome/app/chrome_main_delegate.cc
+@@ -40,6 +40,7 @@
+ #include "base/time/time.h"
+ #include "base/timer/timer.h"
+ #include "build/build_config.h"
++#include "chrome/browser/avero/avero_startup.h"
+ #include "chrome/common/buildflags.h"
+ #include "chrome/common/channel_info.h"
+ #include "chrome/common/chrome_constants.h"
+@@ -1230,6 +1231,9 @@ std::optional<int> ChromeMainDelegate::BasicStartupComplete() {
+ 
+ #if !defined(BUILDING_CHROME_RENDERER)
+   const bool is_browser = !command_line.HasSwitch(switches::kProcessType);
++  if (is_browser) {
++    avero::ApplyStartupSwitches(base::CommandLine::ForCurrentProcess());
++  }
+ #if BUILDFLAG(IS_WIN)
+   if (is_browser) {
+     CHECK(!command_line.HasSwitch(switches::kChildModuleVersion));
+diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
+index f0f529901a..8a984c13fd 100644
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1563,6 +1563,7 @@ source_set("core") {
+       "//chrome/browser/apps/app_service",
+       "//chrome/browser/apps/app_service/publishers",
+       "//chrome/browser/apps/link_capturing",
++      "//chrome/browser/avero",
+       "//chrome/browser/badging",
+       "//chrome/browser/captive_portal",
+       "//chrome/browser/child_module",
+@@ -2993,6 +2994,7 @@ source_set("browser") {
+       "//chrome/browser/apps/app_service/publishers",
+       "//chrome/browser/apps/intent_helper:intent_chip_display_prefs",
+       "//chrome/browser/apps/link_capturing",
++      "//chrome/browser/avero",
+       "//chrome/browser/badging",
+       "//chrome/browser/badging:impl",
+       "//chrome/browser/contextual_cueing/internals",
+diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
+index 9aa6f338c7..a6ccfe54cf 100644
+--- a/chrome/browser/chrome_browser_main.cc
++++ b/chrome/browser/chrome_browser_main.cc
+@@ -31,6 +31,7 @@
+ #include "build/build_config.h"
+ #include "chrome/browser/active_use_util.h"
+ #include "chrome/browser/after_startup_task_utils.h"
++#include "chrome/browser/avero/avero_browser.h"
+ #include "chrome/browser/browser_features.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/browser_process_impl.h"
+@@ -1610,6 +1611,7 @@ void ChromeBrowserMainParts::PostProfileInit(Profile* profile,
+   for (auto& chrome_extra_part : chrome_extra_parts_) {
+     chrome_extra_part->PostProfileInit(profile, is_initial_profile);
+   }
++  avero::InitProfile(profile);
+ 
+ #if BUILDFLAG(IS_WIN)
+   // Verify that the profile is not on a network share and if so prepare to show
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+index 565bd580ba..62da8aee00 100644
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -4,6 +4,9 @@
+ 
+ #include "chrome/browser/chrome_content_browser_client.h"
+ 
++#include "chrome/browser/avero/avero_browser.h"
++#include "chrome/browser/avero/avero_startup.h"
++
+ #include <algorithm>
+ #include <iterator>
+ #include <map>
+@@ -6868,6 +6871,17 @@ void ChromeContentBrowserClient::
+     return;
+   }
+ 
++  // Avero settings API (avero://settings/*) — only exposed to the built-in
++  // Avero extension origin (in addition to X-Avero-Token verification).
++  if (request_initiator_origin.has_value() &&
++      request_initiator_origin->scheme() == extensions::kExtensionScheme &&
++      request_initiator_origin->host() == avero::kAveroExtensionId) {
++    factories->emplace(
++        "avero",
++        avero::CreateSettingsURLLoaderFactory(
++            Profile::FromBrowserContext(browser_context)));
++  }
++
+   // TODO(crbug.com/379869738) Remove FromUnsafeValue.
+   factories->emplace(
+       extensions::kExtensionScheme,
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+index 7f404c6864..a47b9e655c 100644
+--- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+@@ -546,13 +546,7 @@ void ToolbarView::Init() {
+     }
+   }
+ 
+-  // Only show the Battery Saver button when it is not controlled by the OS. On
+-  // ChromeOS the battery icon in the shelf shows the same information.
+-  if (!performance_manager::user_tuning::IsBatterySaverModeManagedByOS() &&
+-      !features::IsWebUIBatterySaverButtonEnabled()) {
+-    battery_saver_button_ =
+-        AddChildView(std::make_unique<BatterySaverButton>(browser_));
+-  }
++  // Avero: hide Battery Saver toolbar button for a cleaner UI.
+ 
+   if (!features::IsWebUIPerformanceInterventionButtonEnabled()) {
+     performance_intervention_button_ =
+@@ -605,9 +599,8 @@ void ToolbarView::Init() {
+ 
+   if (!features::IsWebUIAvatarButtonEnabled()) {
+     avatar_ = AddChildView(std::make_unique<AvatarToolbarButton>(browser_));
+-    bool show_avatar_toolbar_button =
+-        AvatarToolbarButtonInterface::CanShowForProfile(browser_->GetProfile());
+-    avatar_->SetVisible(show_avatar_toolbar_button);
++    // Avero: hide Google profile avatar button.
++    avatar_->SetVisible(false);
+   }
+ 
+   // Only manage the overflow button when there are at least some views
+diff --git a/chrome/common/chrome_content_client.cc b/chrome/common/chrome_content_client.cc
+index 601ff3ce61..e5a46bfa98 100644
+--- a/chrome/common/chrome_content_client.cc
++++ b/chrome/common/chrome_content_client.cc
+@@ -288,6 +288,11 @@ void ChromeContentClient::AddAdditionalSchemes(Schemes* schemes) {
+       chrome::kChromeExperimentalSiteTokenProviderScheme);
+   schemes->cors_enabled_schemes.push_back(
+       chrome::kChromeExperimentalSiteTokenProviderScheme);
++
++  // Avero settings API scheme (avero://settings/*).
++  schemes->standard_schemes.push_back("avero");
++  schemes->secure_schemes.push_back("avero");
++  schemes->cors_enabled_schemes.push_back("avero");
+ }
+ 
+ std::u16string ChromeContentClient::GetLocalizedString(int message_id) {
+diff --git a/chrome/install_static/chromium_install_modes.h b/chrome/install_static/chromium_install_modes.h
+index a6d969df56..914e0f4b44 100644
+--- a/chrome/install_static/chromium_install_modes.h
++++ b/chrome/install_static/chromium_install_modes.h
+@@ -21,7 +21,7 @@ inline constexpr wchar_t kCompanyPathName[] = L"";
+ 
+ // The brand-specific product name to be included as a component of the install
+ // and user data directory paths.
+-inline constexpr wchar_t kProductPathName[] = L"Chromium";
++inline constexpr wchar_t kProductPathName[] = L"Avero";
+ 
+ // The brand-specific safe browsing client name.
+ inline constexpr char kSafeBrowsingName[] = "chromium";
+@@ -54,15 +54,15 @@ inline constexpr auto kInstallModes = std::to_array<InstallConstants>({
+         .logo_suffix = L"",  // No logo suffix for the primary install mode.
+         .app_guid =
+             L"",  // Empty app_guid since no integration with Google Update.
+-        .base_app_name = L"Chromium",              // A distinct base_app_name.
+-        .base_app_id = L"Chromium",                // A distinct base_app_id.
+-        .browser_prog_id_prefix = L"ChromiumHTM",  // Browser ProgID prefix.
++        .base_app_name = L"Avero",              // A distinct base_app_name.
++        .base_app_id = L"Avero",                // A distinct base_app_id.
++        .browser_prog_id_prefix = L"AveroHTM",  // Browser ProgID prefix.
+         .browser_prog_id_description =
+-            L"Chromium HTML Document",  // Browser ProgID description.
+-        .direct_launch_url_scheme = "chromium",
+-        .pdf_prog_id_prefix = L"ChromiumPDF",  // PDF ProgID prefix.
++            L"Avero HTML Document",  // Browser ProgID description.
++        .direct_launch_url_scheme = "avero",
++        .pdf_prog_id_prefix = L"AveroPDF",  // PDF ProgID prefix.
+         .pdf_prog_id_description =
+-            L"Chromium PDF Document",  // PDF ProgID description.
++            L"Avero PDF Document",  // PDF ProgID description.
+         .active_setup_guid =
+             L"{7D2B3E1D-D096-4594-9D8F-A6667F12E0AC}",  // Active Setup
+                                                         // GUID.
