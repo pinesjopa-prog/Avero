@@ -193,6 +193,10 @@ $('bg-file-label').addEventListener('click', (e) => {
   chrome.tabs.create({ url: chrome.runtime.getURL('settings.html?page=1#bg') });
   window.close();
 });
+$('open-ntp-ui').addEventListener('click', () => {
+  chrome.tabs.create({ url: chrome.runtime.getURL('newtab.html#ui') });
+  window.close();
+});
 
 $('bg-file').addEventListener('change', async (e) => {
   const file = e.target.files[0];

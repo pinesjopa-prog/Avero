@@ -104,6 +104,68 @@ index 565bd580ba..62da8aee00 100644
    // TODO(crbug.com/379869738) Remove FromUnsafeValue.
    factories->emplace(
        extensions::kExtensionScheme,
+diff --git a/chrome/browser/ui/toolbar/app_menu_model.cc b/chrome/browser/ui/toolbar/app_menu_model.cc
+index 49ef721d9e..26a1cb6821 100644
+--- a/chrome/browser/ui/toolbar/app_menu_model.cc
++++ b/chrome/browser/ui/toolbar/app_menu_model.cc
+@@ -969,17 +969,8 @@ void HelpMenuModel::Build(BrowserWindowInterface* browser) {
+                                           : kReleaseAlertOldIcon);
+   }
+ #endif  // BUILDFLAG(GOOGLE_CHROME_BRANDING)
+-  AddItemWithStringId(IDC_HELP_PAGE_VIA_MENU, help_string_id);
+-  if (browser_defaults::kShowHelpMenuItemIcon) {
+-    ui::ResourceBundle& rb = ui::ResourceBundle::GetSharedInstance();
+-    SetIconForCommandId(
+-        IDC_HELP_PAGE_VIA_MENU,
+-        ui::ImageModel::FromImage(rb.GetNativeImageNamed(IDR_HELP_MENU)));
+-  } else {
+-    SetCommandIcon(
+-        this, IDC_HELP_PAGE_VIA_MENU,
+-        features::IsRoundedIconsEnabled() ? kHelpCustomIcon : kHelpMenuOldIcon);
+-  }
++  // Avero: omit Google Help Center link (IDC_HELP_PAGE_VIA_MENU) from Help submenu.
++  (void)help_string_id;
+ #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
+   if (chrome::CanShowFeedback(browser->GetProfile())) {
+     AddItemWithStringIdAndVectorIcon(
+@@ -2192,20 +2183,23 @@ void AppMenuModel::Build() {
+   AddSeparator(ui::NORMAL_SEPARATOR);
+ 
+ #if !BUILDFLAG(IS_CHROMEOS)
+-  sub_menus_.push_back(std::make_unique<ProfileSubMenuModel>(
+-      this, browser()->GetProfile(),
+-      BrowserWindow::FromBrowser(browser())->GetColorProvider()));
+-  auto* const profile_submenu_model =
+-      static_cast<ProfileSubMenuModel*>(sub_menus_.back().get());
+-  AddSubMenu(kProfileMenuPlaceholder, profile_submenu_model->profile_name(),
+-             profile_submenu_model);
+-  SetIconForCommandId(kProfileMenuPlaceholder,
+-                      profile_submenu_model->avatar_image_model());
+-  SetElementIdentifierAt(GetIndexOfCommandId(kProfileMenuPlaceholder).value(),
+-                         kProfileMenuItem);
+-  SetAccessibleNameAt(GetIndexOfCommandId(kProfileMenuPlaceholder).value(),
+-                      profile_submenu_model->accessible_name());
+-  AddSeparator(ui::SPACING_SEPARATOR);
++  // Avero: hide Google account/profile submenu from the main app menu.
++  if (browser_->GetProfile()->IsSystemProfile()) {
++    sub_menus_.push_back(std::make_unique<ProfileSubMenuModel>(
++        this, browser()->GetProfile(),
++        BrowserWindow::FromBrowser(browser())->GetColorProvider()));
++    auto* const profile_submenu_model =
++        static_cast<ProfileSubMenuModel*>(sub_menus_.back().get());
++    AddSubMenu(kProfileMenuPlaceholder, profile_submenu_model->profile_name(),
++               profile_submenu_model);
++    SetIconForCommandId(kProfileMenuPlaceholder,
++                        profile_submenu_model->avatar_image_model());
++    SetElementIdentifierAt(GetIndexOfCommandId(kProfileMenuPlaceholder).value(),
++                           kProfileMenuItem);
++    SetAccessibleNameAt(GetIndexOfCommandId(kProfileMenuPlaceholder).value(),
++                        profile_submenu_model->accessible_name());
++    AddSeparator(ui::SPACING_SEPARATOR);
++  }
+ #endif
+ 
+   if (!browser_->GetProfile()->IsGuestSession()) {
 diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui/views/toolbar/toolbar_view.cc
 index 7f404c6864..a47b9e655c 100644
 --- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
