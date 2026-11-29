@@ -55,10 +55,26 @@ Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "desktopicon"; Description: "Значок на рабочем столе"; GroupDescription: "Значки:"
 
 [InstallDelete]
-; Старые версии встроенных расширений и языковых файлов — заменяются целиком.
+; Старые версии встроенных расширений, языковых файлов и движка (включая файлы CEF из 0.6.x)
+; удаляются перед распаковкой новой версии. Профиль (%LOCALAPPDATA%\Avero\User Data) не трогается.
 Type: filesandordirs; Name: "{app}\avero_ext"
 Type: filesandordirs; Name: "{app}\avero_ubol"
 Type: filesandordirs; Name: "{app}\locales"
+Type: filesandordirs; Name: "{app}\licenses"
+Type: filesandordirs; Name: "{app}\MEIPreload"
+Type: filesandordirs; Name: "{app}\PrivacySandboxAttestationsPreloaded"
+Type: files; Name: "{app}\Avero.dll"
+Type: files; Name: "{app}\libcef.dll"
+Type: files; Name: "{app}\cef*.pak"
+Type: files; Name: "{app}\chrome*.pak"
+Type: files; Name: "{app}\resources.pak"
+Type: files; Name: "{app}\snapshot_blob.bin"
+Type: files; Name: "{app}\v8_context_snapshot.bin"
+Type: files; Name: "{app}\*.dll"
+Type: files; Name: "{app}\*.manifest"
+Type: files; Name: "{app}\brotli.exe"
+Type: files; Name: "{app}\*_generator.exe"
+Type: files; Name: "{app}\cppgen_plugin.exe"
 
 [Files]
 Source: "{#PackageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

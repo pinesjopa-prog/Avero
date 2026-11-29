@@ -28,6 +28,10 @@ if (-not (Test-Path "$Src\BUILD.gn")) {
 New-Item -ItemType Directory -Force -Path "$Src\chrome\browser\avero" | Out-Null
 Copy-Item -Force "$Repo\fork\chrome\browser\avero\*" "$Src\chrome\browser\avero\"
 Copy-Item -Force "$Repo\resources\icon.ico" "$Src\chrome\app\theme\chromium\win\chromium.ico"
+# Сбрасываем кэш .res, чтобы ninja гарантированно пересобрал ресурсы с актуальной иконкой Avero.
+Remove-Item -Force -ErrorAction SilentlyContinue `
+  "$Out\obj\chrome\app\chrome_dll_resources\chrome_dll.res", `
+  "$Out\obj\chrome\chrome_initial\chrome_exe.res"
 
 # 2. Применяем патч (если ещё не применён)
 $patch = "$Repo\fork\patches\chromium-avero.patch"
@@ -83,10 +87,12 @@ Write-Host "==> Упаковываю Avero в $Dest" -ForegroundColor Cyan
 if (Test-Path $Dest) { Remove-Item -Recurse -Force $Dest }
 New-Item -ItemType Directory -Force -Path $Dest | Out-Null
 
+# Копируем только нужные для запуска браузера файлы (без утилит сборки и .pak.info).
+$skipExePattern = '^(llvm-tblgen|clang-tblgen|flatc|protoc|mksnapshot|brotli|cppgen_plugin|.*_generator|.*_test|.*_unittests|.*_fuzzer|transport_security_state_generator|top_domain_generator|make_top_domain_list_variables|character_data_generator|bytecode_builtins_list_generator|v8_context_snapshot_generator|torque|gen-regexp-special-case|gn|ninja|siso)\.exe$'
 Get-ChildItem $Out -File |
   Where-Object {
     $_.Extension -in ".exe", ".dll", ".pak", ".bin", ".dat", ".manifest", ".json" -and
-    $_.Name -notin "llvm-tblgen.exe", "clang-tblgen.exe", "flatc.exe", "protoc.exe", "mksnapshot.exe"
+    $_.Name -notmatch $skipExePattern
   } |
   Copy-Item -Destination $Dest
 
@@ -95,6 +101,8 @@ foreach ($dir in @("locales", "MEIPreload", "PrivacySandboxAttestationsPreloaded
     Copy-Item -Recurse "$Out\$dir" "$Dest\$dir"
   }
 }
+# Удаляем отладочные .pak.info из locales
+Get-ChildItem "$Dest\locales" -Filter "*.pak.info" -ErrorAction SilentlyContinue | Remove-Item -Force
 
 Move-Item -Force "$Dest\chrome.exe" "$Dest\Avero.exe"
 
