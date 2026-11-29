@@ -20,10 +20,15 @@
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/values.h"
+#include "build/build_config.h"
 #include "chrome/browser/avero/avero_startup.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/lifetime/application_lifetime.h"
 #include "chrome/browser/profiles/profile.h"
+#if BUILDFLAG(IS_WIN)
+#include "chrome/browser/profiles/profile_manager.h"
+#include "chrome/browser/profiles/profile_shortcut_manager.h"
+#endif
 #include "chrome/browser/themes/theme_service.h"
 #include "chrome/browser/themes/theme_service_factory.h"
 #include "components/prefs/pref_service.h"
@@ -472,6 +477,28 @@ void InitProfile(Profile* profile) {
   SetDefaultSearchDuckDuckGo(profile->GetPrefs());
   ApplyPrivacyDefaults(profile);
   ApplyEconomyDefaults(profile);
+
+#if BUILDFLAG(IS_WIN)
+  // Ensure Google Profile.ico exists and is generated from the Avero icon.
+  constexpr int kIconVersion = 1;
+  constexpr char kIconMarker[] = "Avero Icon Version";
+  const base::FilePath profile_dir = profile->GetPath();
+  const base::FilePath icon_file =
+      profile_dir.AppendASCII("Google Profile.ico");
+  if (ReadMarker(profile_dir, kIconMarker) < kIconVersion ||
+      !base::PathExists(icon_file)) {
+    if (PrefService* prefs = profile->GetPrefs();
+        prefs && prefs->FindPreference("profile.icon_version")) {
+      prefs->ClearPref("profile.icon_version");
+    }
+    if (ProfileManager* pm = g_browser_process->profile_manager()) {
+      if (ProfileShortcutManager* sm = pm->profile_shortcut_manager()) {
+        sm->CreateOrUpdateProfileIcon(profile_dir);
+      }
+    }
+    WriteMarker(profile_dir, kIconMarker, kIconVersion);
+  }
+#endif
 }
 
 mojo::PendingRemote<network::mojom::URLLoaderFactory>
