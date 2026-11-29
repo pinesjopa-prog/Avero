@@ -75,6 +75,8 @@ Type: files; Name: "{app}\*.manifest"
 Type: files; Name: "{app}\brotli.exe"
 Type: files; Name: "{app}\*_generator.exe"
 Type: files; Name: "{app}\cppgen_plugin.exe"
+; Сбрасываем кэшированную иконку профиля (чтобы на панели задач сразу обновилась иконка Avero).
+Type: files; Name: "{localappdata}\Avero\User Data\Default\Google Profile.ico"
 
 [Files]
 Source: "{#PackageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

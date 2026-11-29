@@ -24,10 +24,10 @@ if (-not (Test-Path "$Src\BUILD.gn")) {
   throw "Не найдены исходники Chromium в $Src. Сначала запустите tools\windows\build-chromium.ps1"
 }
 
-# 1. Копируем модуль chrome/browser/avero/ и иконку Avero
+# 1. Копируем модуль chrome/browser/avero/ и все иконки/логотипы Avero
 New-Item -ItemType Directory -Force -Path "$Src\chrome\browser\avero" | Out-Null
 Copy-Item -Force "$Repo\fork\chrome\browser\avero\*" "$Src\chrome\browser\avero\"
-Copy-Item -Force "$Repo\resources\icon.ico" "$Src\chrome\app\theme\chromium\win\chromium.ico"
+& "$PSScriptRoot\brand-chromium-icons.ps1" -Src $Src -Repo $Repo
 # Сбрасываем кэш .res, чтобы ninja гарантированно пересобрал ресурсы с актуальной иконкой Avero.
 Remove-Item -Force -ErrorAction SilentlyContinue `
   "$Out\obj\chrome\app\chrome_dll_resources\chrome_dll.res", `
