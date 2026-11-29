@@ -8,18 +8,20 @@
 <body>
   <div id="bg-layer" aria-hidden="true"></div>
   <div id="bg-dim" aria-hidden="true"></div>
+  <canvas id="vector-layer" aria-hidden="true" hidden></canvas>
 
   <main>
+    <div id="greeting" hidden></div>
     <div id="clock"></div>
     <div id="date"></div>
     <form id="search-form" action="https://duckduckgo.com/" method="get">
-      <input name="q" placeholder="Поиск DuckDuckGo" autocomplete="off" autofocus aria-label="Поиск">
+      <input id="search-input" name="q" placeholder="Поиск DuckDuckGo" autocomplete="off" autofocus aria-label="Поиск">
     </form>
     <section id="shortcuts" aria-label="Быстрые плитки"></section>
   </main>
 
   <!-- Отдельная кнопка настройки интерфейса -->
-  <button id="ui-btn" type="button" aria-haspopup="dialog" aria-expanded="false" title="Настройка интерфейса">
+  <button id="ui-btn" type="button" aria-haspopup="dialog" aria-expanded="false" title="Настройка интерфейса и браузера">
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line>
       <line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line>
@@ -30,35 +32,232 @@
     <span>Интерфейс</span>
   </button>
 
-  <!-- Панель настройки интерфейса -->
-  <aside id="ui-panel" role="dialog" aria-label="Настройка интерфейса" hidden>
+  <!-- Единая панель настроек Avero -->
+  <aside id="ui-panel" role="dialog" aria-label="Настройки Avero" hidden>
     <div class="ui-head">
-      <h2>Настройка интерфейса</h2>
+      <div class="ui-head-title">
+        <img src="icon.png" alt="" width="18" height="18">
+        <h2>Настройки Avero</h2>
+      </div>
       <button id="ui-close" type="button" class="icon-btn" aria-label="Закрыть">×</button>
     </div>
 
-    <div class="ui-group">
-      <div class="ui-title">Элементы новой вкладки</div>
-      <label class="ui-switch"><span>Часы</span><input type="checkbox" id="opt-clock"></label>
-      <label class="ui-switch"><span>Дата</span><input type="checkbox" id="opt-date"></label>
-      <label class="ui-switch"><span>Строка поиска</span><input type="checkbox" id="opt-search"></label>
-      <label class="ui-switch"><span>Быстрые плитки</span><input type="checkbox" id="opt-shortcuts"></label>
+    <div id="restart" class="banner" hidden>
+      <span>Тема и цвет окна применятся после перезапуска Avero. Вкладки откроются снова.</span>
+      <button id="restart-btn" type="button" class="btn-primary btn-sm">Перезапустить сейчас</button>
     </div>
 
-    <div class="ui-group">
-      <div class="ui-title">Фон</div>
-      <label class="ui-slider">
-        <span>Затемнение <em id="opt-dim-val">0%</em></span>
-        <input type="range" id="opt-dim" min="0" max="60" step="5">
-      </label>
-      <label class="ui-slider">
-        <span>Размытие <em id="opt-blur-val">0 px</em></span>
-        <input type="range" id="opt-blur" min="0" max="16" step="1">
-      </label>
+    <nav class="ui-tabs" role="tablist" aria-label="Разделы настроек">
+      <button type="button" role="tab" data-tab="look" aria-selected="true">Вид</button>
+      <button type="button" role="tab" data-tab="vector" aria-selected="false">Узор</button>
+      <button type="button" role="tab" data-tab="ntp" aria-selected="false">Вкладка</button>
+      <button type="button" role="tab" data-tab="browser" aria-selected="false">Браузер</button>
+    </nav>
+
+    <div class="ui-body">
+      <!-- Вкладка 1: Вид (Тема, Акцент, Фон, Стекло) -->
+      <section class="ui-tab-pane" data-pane="look">
+        <div class="ui-group">
+          <div class="ui-title">Тема окна</div>
+          <div class="segmented" id="mode" role="radiogroup" aria-label="Тема">
+            <button type="button" data-value="system" role="radio">Авто</button>
+            <button type="button" data-value="light" role="radio">Светлая</button>
+            <button type="button" data-value="dark" role="radio">Тёмная</button>
+          </div>
+        </div>
+
+        <div class="ui-group">
+          <div class="ui-title">Акцентный цвет</div>
+          <div class="swatches" id="accent" role="radiogroup" aria-label="Акцентный цвет"></div>
+          <div id="custom-color" hidden>
+            <div class="cc-row"><span class="lbl">Оттенок</span><input type="range" id="cc-h" min="0" max="360" class="hue"></div>
+            <div class="cc-row"><span class="lbl">Насыщенность</span><input type="range" id="cc-s" min="0" max="100"></div>
+            <div class="cc-row"><span class="lbl">Яркость</span><input type="range" id="cc-l" min="15" max="85"></div>
+            <div class="cc-row">
+              <span id="cc-preview" aria-hidden="true"></span>
+              <input type="text" id="cc-hex" maxlength="7" spellcheck="false" aria-label="Код цвета">
+              <button type="button" id="cc-apply" class="btn-primary btn-sm">Применить</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="ui-group">
+          <div class="ui-title">Фон новой вкладки</div>
+          <div class="swatches backgrounds" id="background" role="radiogroup" aria-label="Фон новой вкладки"></div>
+          <div class="bg-actions">
+            <label class="file-btn">
+              <input type="file" id="bg-file" accept="image/*">
+              Своя картинка…
+            </label>
+            <button type="button" id="bg-clear-img" class="ui-link" hidden>Убрать картинку</button>
+          </div>
+        </div>
+
+        <div class="ui-group">
+          <div class="ui-title">Обработка фона</div>
+          <label class="ui-slider">
+            <span>Затемнение <em id="opt-dim-val">0%</em></span>
+            <input type="range" id="opt-dim" min="0" max="60" step="5">
+          </label>
+          <label class="ui-slider">
+            <span>Размытие <em id="opt-blur-val">0 px</em></span>
+            <input type="range" id="opt-blur" min="0" max="16" step="1">
+          </label>
+          <label class="ui-switch">
+            <span>Стеклянный эффект (blur)</span>
+            <input type="checkbox" id="opt-glass">
+          </label>
+        </div>
+      </section>
+
+      <!-- Вкладка 2: Векторный узор -->
+      <section class="ui-tab-pane" data-pane="vector" hidden>
+        <div class="ui-group">
+          <div class="ui-title">Векторный рисунок на фоне</div>
+          <div class="vec-grid" id="vec-pattern" role="radiogroup" aria-label="Векторный узор"></div>
+        </div>
+
+        <div class="ui-group" id="vec-options">
+          <div class="ui-title">Параметры узора</div>
+          <label class="ui-slider">
+            <span>Прозрачность <em id="vec-opacity-val">35%</em></span>
+            <input type="range" id="vec-opacity" min="10" max="100" step="5">
+          </label>
+          <div class="ui-sub">Плотность</div>
+          <div class="segmented" id="vec-density" role="radiogroup" aria-label="Плотность узора">
+            <button type="button" data-value="1" role="radio">Редкий</button>
+            <button type="button" data-value="2" role="radio">Средний</button>
+            <button type="button" data-value="3" role="radio">Плотный</button>
+          </div>
+          <div class="ui-sub">Цвет линий</div>
+          <div class="segmented" id="vec-color" role="radiogroup" aria-label="Цвет узора">
+            <button type="button" data-value="accent" role="radio">Акцент</button>
+            <button type="button" data-value="text" role="radio">Нейтральный</button>
+            <button type="button" data-value="white" role="radio">Белый</button>
+          </div>
+          <label class="ui-switch" style="margin-top:8px">
+            <span>Плавная анимация</span>
+            <input type="checkbox" id="vec-animate">
+          </label>
+          <label class="ui-switch">
+            <span>Реакция на курсор</span>
+            <input type="checkbox" id="vec-interactive">
+          </label>
+        </div>
+      </section>
+
+      <!-- Вкладка 3: Вкладка (элементы, часы, поисковик, плитки) -->
+      <section class="ui-tab-pane" data-pane="ntp" hidden>
+        <div class="ui-group">
+          <div class="ui-title">Элементы страницы</div>
+          <label class="ui-switch"><span>Приветствие</span><input type="checkbox" id="opt-greeting"></label>
+          <label class="ui-switch"><span>Часы</span><input type="checkbox" id="opt-clock"></label>
+          <label class="ui-switch"><span>Дата</span><input type="checkbox" id="opt-date"></label>
+          <label class="ui-switch"><span>Строка поиска</span><input type="checkbox" id="opt-search"></label>
+          <label class="ui-switch"><span>Быстрые плитки</span><input type="checkbox" id="opt-shortcuts"></label>
+        </div>
+
+        <div class="ui-group">
+          <div class="ui-title">Часы</div>
+          <div class="segmented" id="opt-clock-fmt" role="radiogroup" aria-label="Формат часов">
+            <button type="button" data-value="24" role="radio">24 часа</button>
+            <button type="button" data-value="12" role="radio">12 часов</button>
+          </div>
+          <label class="ui-switch" style="margin-top:6px">
+            <span>Показывать секунды</span>
+            <input type="checkbox" id="opt-clock-sec">
+          </label>
+          <div class="ui-sub">Размер часов</div>
+          <div class="segmented" id="opt-clock-size" role="radiogroup" aria-label="Размер часов">
+            <button type="button" data-value="sm" role="radio">Малый</button>
+            <button type="button" data-value="md" role="radio">Средний</button>
+            <button type="button" data-value="lg" role="radio">Крупный</button>
+          </div>
+        </div>
+
+        <div class="ui-group">
+          <div class="ui-title">Поисковик на новой вкладке</div>
+          <select id="opt-engine" aria-label="Поисковик">
+            <option value="ddg">DuckDuckGo</option>
+            <option value="yandex">Яндекс</option>
+            <option value="google">Google</option>
+            <option value="startpage">Startpage</option>
+            <option value="brave">Brave Search</option>
+          </select>
+        </div>
+
+        <div class="ui-group">
+          <div class="ui-title">Плитки и форма</div>
+          <div class="ui-sub">Размер плиток</div>
+          <div class="segmented" id="opt-tile-size" role="radiogroup" aria-label="Размер плиток">
+            <button type="button" data-value="compact" role="radio">Компактные</button>
+            <button type="button" data-value="normal" role="radio">Обычные</button>
+            <button type="button" data-value="large" role="radio">Крупные</button>
+          </div>
+          <div class="ui-sub">Скругление углов</div>
+          <div class="segmented" id="opt-radius" role="radiogroup" aria-label="Скругление углов">
+            <button type="button" data-value="round" role="radio">Округлые</button>
+            <button type="button" data-value="soft" role="radio">Мягкие</button>
+            <button type="button" data-value="sharp" role="radio">Строгие</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Вкладка 4: Браузер (Шрифты + Экономия) -->
+      <section class="ui-tab-pane" data-pane="browser" hidden>
+        <div class="ui-group">
+          <div class="ui-title">Шрифт страниц</div>
+          <select id="font" aria-label="Шрифт страниц">
+            <option value="">По умолчанию</option>
+          </select>
+          <label class="ui-slider" style="margin-top:8px">
+            <span>Размер шрифта <em id="font-size-value">16 px</em></span>
+            <input type="range" id="font-size" min="12" max="24" step="1">
+          </label>
+          <label class="ui-switch">
+            <span>На всех сайтах<small>Заменять шрифт даже там, где сайт задаёт свой</small></span>
+            <input type="checkbox" id="font-force">
+          </label>
+        </div>
+
+        <div class="ui-group" id="economy">
+          <div class="ui-title">Экономия памяти и батареи</div>
+          <label class="ui-switch">
+            <span>Усыплять неактивные вкладки<small>Вкладки со звуком, видео или формой не засыпают</small></span>
+            <input type="checkbox" id="eco-sleep">
+          </label>
+          <div id="eco-sleep-options">
+            <div class="segmented" id="eco-level" role="radiogroup" aria-label="Как скоро засыпают вкладки">
+              <button type="button" data-value="0" role="radio">Реже</button>
+              <button type="button" data-value="1" role="radio">Оптимально</button>
+              <button type="button" data-value="2" role="radio">Чаще</button>
+            </div>
+            <div class="ui-sub">Никогда не усыплять:</div>
+            <ul id="eco-exceptions"></ul>
+            <form class="eco-add-row" id="eco-add">
+              <input type="text" id="eco-site" placeholder="music.yandex.ru" spellcheck="false" aria-label="Сайт">
+              <button class="btn-primary btn-sm" type="submit">Добавить</button>
+            </form>
+          </div>
+          <label class="ui-switch">
+            <span>Показывать память вкладки<small>При наведении на вкладку</small></span>
+            <input type="checkbox" id="eco-hover">
+          </label>
+          <div class="ui-switch-select">
+            <span>Энергосбережение на ноутбуке<small>От батареи снижается частота кадров</small></span>
+            <select id="eco-battery" aria-label="Энергосбережение">
+              <option value="0">Выкл</option>
+              <option value="1">Ниже 20%</option>
+              <option value="2">От батареи</option>
+            </select>
+          </div>
+        </div>
+      </section>
     </div>
 
     <div class="ui-foot">
-      <button id="ui-reset" type="button" class="ui-link">Сбросить интерфейс</button>
+      <button id="ui-reset" type="button" class="ui-link">Сбросить всё</button>
+      <span id="status" aria-live="polite"></span>
     </div>
   </aside>
 
@@ -82,6 +281,7 @@
   <script src="token.js"></script>
   <script src="palette.js"></script>
   <script src="backgrounds.js"></script>
+  <script src="vectors.js"></script>
   <script src="newtab.js"></script>
 </body>
 </html>

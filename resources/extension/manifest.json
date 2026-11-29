@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Avero",
   "description": "Настройки Avero (тема, цвет, фон, шрифт), страница новой вкладки, очистка ссылок от трекинговых меток.",
-  "version": "0.5.0",
+  "version": "0.7.6",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA43aJo9C+PtU3yzoKx5DwtfAr+k8uXWimqAt3Re4zmqXO1g4+EshYG/ugOI6LmkdBHxHw1BmAXxLbRP54RyVRzftqVutDYiB64quOWvz9QyEeRPBZmSTMWH4U8Tx9VqluEfoFji5XRZda0gn/hx8v3kmYf98O+PqGjIkyjgMS84nYQnAlN1vSFH0qXlh5qYCp6VoKInJ22FTz61vJA1yF7LygYOPJ9MTem+peW7rHP2Y1/jaJ43sEGBZ/zogSCsUSXfFVZAPy9Zvjsl3Rjv6eix93ClAFJz92gd+TsmHTWI9S+dvPQj59h5xujWV8auJUk/XUtIZHjGYK8Old/IiOPwIDAQAB",
   "icons": {
     "128": "icon.png"
