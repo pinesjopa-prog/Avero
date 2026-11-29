@@ -300,11 +300,14 @@ void ApplyStartupSwitches(base::CommandLine* command_line) {
   base::PathService::Get(base::DIR_EXE, &exe_dir);
 
   // Prepare built-in Avero extension with a fresh 256-bit launch token.
+  // Delete existing copy first: Chromium's base::CopyDirectory copies `from`
+  // *inside* `to` when `to` already exists, which would leave stale files.
   base::FilePath avero_ext = exe_dir.AppendASCII("avero_ext");
   if (!st.profile_root.empty() &&
       base::PathExists(avero_ext.AppendASCII("manifest.json"))) {
     const base::FilePath copy = st.profile_root.AppendASCII("Avero Extension");
     base::CreateDirectory(copy.DirName());
+    base::DeletePathRecursively(copy);
     std::array<uint8_t, 32> bytes = {};
     base::RandBytes(bytes);
     const std::string token = base::ToLowerASCII(base::HexEncode(bytes));
