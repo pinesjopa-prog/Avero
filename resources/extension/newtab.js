@@ -43,6 +43,7 @@ const MAX_SHORTCUTS = 12;
 
 let browserSettings = { ...BROWSER_DEFAULTS };
 let economy = null;
+let privacy = null;
 let clockPrefs = { format: '24', seconds: false };
 const vectorRenderer = new AveroVectorRenderer($('vector-layer'));
 
@@ -518,6 +519,37 @@ $('eco-add').addEventListener('submit', (e) => {
   $('eco-site').value = '';
 });
 
+// ---------- Приватность (avero://settings/privacy) ----------
+function renderPrivacy() {
+  if (!privacy) return;
+  $('priv-strip').checked = Boolean(privacy.strip_tracking);
+  $('priv-https').checked = Boolean(privacy.https_only);
+  $('priv-doh').checked = Boolean(privacy.doh_enabled);
+  $('priv-cookies').checked = Boolean(privacy.block_third_party_cookies);
+  $('priv-webrtc').checked = Boolean(privacy.webrtc_protect_ip);
+  $('priv-sandbox').checked = Boolean(privacy.block_privacy_sandbox);
+  $('priv-dnt').checked = Boolean(privacy.do_not_track);
+  $('priv-stripped-count').textContent = String(Number(privacy.stripped_count) || 0);
+}
+
+async function setPrivacy(patch) {
+  try {
+    privacy = await callBrowser('privacy', patch);
+    renderPrivacy();
+    status('Сохранено');
+  } catch {
+    status('Не удалось сохранить');
+  }
+}
+
+$('priv-strip').addEventListener('change', (e) => setPrivacy({ strip_tracking: e.target.checked }));
+$('priv-https').addEventListener('change', (e) => setPrivacy({ https_only: e.target.checked }));
+$('priv-doh').addEventListener('change', (e) => setPrivacy({ doh_enabled: e.target.checked }));
+$('priv-cookies').addEventListener('change', (e) => setPrivacy({ block_third_party_cookies: e.target.checked }));
+$('priv-webrtc').addEventListener('change', (e) => setPrivacy({ webrtc_protect_ip: e.target.checked }));
+$('priv-sandbox').addEventListener('change', (e) => setPrivacy({ block_privacy_sandbox: e.target.checked }));
+$('priv-dnt').addEventListener('change', (e) => setPrivacy({ do_not_track: e.target.checked }));
+
 // ---------- Быстрые плитки сайтов ----------
 function normalizeUrl(raw) {
   let s = raw.trim();
@@ -715,6 +747,17 @@ $('vec-interactive').addEventListener('change', (e) => chrome.storage.local.set(
 $('ui-reset').addEventListener('click', async () => {
   await setBrowser(BROWSER_DEFAULTS);
   if (economy) await setEconomy({ sleep: true, level: 1, hover_memory: true, battery: 1 });
+  if (privacy) {
+    await setPrivacy({
+      strip_tracking: true,
+      https_only: true,
+      block_third_party_cookies: true,
+      webrtc_protect_ip: true,
+      block_privacy_sandbox: true,
+      doh_enabled: true,
+      do_not_track: true,
+    });
+  }
   await chrome.storage.local.set({ ...UI_DEFAULTS });
   await chrome.storage.local.remove(['ntpShortcuts', 'ntpBackground', 'ntpImage', 'fontFamily', 'fontSize', 'fontForce']);
   if (chrome.fontSettings) {
@@ -774,6 +817,8 @@ averoApplyPalette({
     renderBrowser();
     economy = state.economy && 'sleep' in state.economy ? state.economy : null;
     renderEconomy();
+    privacy = state.privacy && 'strip_tracking' in state.privacy ? state.privacy : null;
+    renderPrivacy();
     if (vectorRenderer.opts.pattern !== 'none' && !vectorRenderer.opts.animate) {
       vectorRenderer.drawFrame(vectorRenderer.time);
     }

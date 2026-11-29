@@ -51,6 +51,7 @@
       <button type="button" role="tab" data-tab="look" aria-selected="true">Вид</button>
       <button type="button" role="tab" data-tab="vector" aria-selected="false">Узор</button>
       <button type="button" role="tab" data-tab="ntp" aria-selected="false">Вкладка</button>
+      <button type="button" role="tab" data-tab="privacy" aria-selected="false">Защита</button>
       <button type="button" role="tab" data-tab="browser" aria-selected="false">Браузер</button>
     </nav>
 
@@ -203,7 +204,51 @@
         </div>
       </section>
 
-      <!-- Вкладка 4: Браузер (Шрифты + Экономия) -->
+      <!-- Вкладка 4: Приватность (уровень движка Chromium) -->
+      <section class="ui-tab-pane" data-pane="privacy" hidden>
+        <div class="ui-group" id="privacy-box">
+          <div class="priv-stat">
+            <span class="priv-dot" aria-hidden="true"></span>
+            <span>Защита движка активна · очищено ссылок: <b id="priv-stripped-count">0</b></span>
+          </div>
+
+          <div class="ui-title" style="margin-top:10px">Сетевая приватность</div>
+          <label class="ui-switch">
+            <span>Очистка трекинг-меток в URL<small>Вырезает utm_*, fbclid, yclid, gclid в движке до отправки запроса</small></span>
+            <input type="checkbox" id="priv-strip">
+          </label>
+          <label class="ui-switch">
+            <span>Только HTTPS<small>Автоматически переключает сайты на защищённое соединение</small></span>
+            <input type="checkbox" id="priv-https">
+          </label>
+          <label class="ui-switch">
+            <span>Зашифрованный DNS (DoH)<small>Скрывает DNS-запросы от провайдера и локальной сети</small></span>
+            <input type="checkbox" id="priv-doh">
+          </label>
+        </div>
+
+        <div class="ui-group" id="privacy-box-2">
+          <div class="ui-title">Защита от отслеживания</div>
+          <label class="ui-switch">
+            <span>Блокировать сторонние cookie<small>Ограничивает межсайтовую слежку</small></span>
+            <input type="checkbox" id="priv-cookies">
+          </label>
+          <label class="ui-switch">
+            <span>Защита IP в WebRTC<small>Не раскрывает локальный IP-адрес сайтам</small></span>
+            <input type="checkbox" id="priv-webrtc">
+          </label>
+          <label class="ui-switch">
+            <span>Блокировать рекламные API<small>Отключает Privacy Sandbox (Topics, FLEDGE, Ad Measurement)</small></span>
+            <input type="checkbox" id="priv-sandbox">
+          </label>
+          <label class="ui-switch">
+            <span>Заголовок Do Not Track<small>Отправляет сайтам запрос «не отслеживать»</small></span>
+            <input type="checkbox" id="priv-dnt">
+          </label>
+        </div>
+      </section>
+
+      <!-- Вкладка 5: Браузер (Шрифты + Экономия) -->
       <section class="ui-tab-pane" data-pane="browser" hidden>
         <div class="ui-group">
           <div class="ui-title">Шрифт страниц</div>

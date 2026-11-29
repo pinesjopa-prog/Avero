@@ -36,6 +36,7 @@ source_set("avero") {
     "//net",
     "//services/network/public/cpp",
     "//services/network/public/mojom",
+    "//ui/base",
     "//url",
   ]
 }

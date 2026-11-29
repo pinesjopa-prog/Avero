@@ -73,7 +73,7 @@ index 9aa6f338c7..a6ccfe54cf 100644
  #if BUILDFLAG(IS_WIN)
    // Verify that the profile is not on a network share and if so prepare to show
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 565bd580ba..62da8aee00 100644
+index 565bd580ba..a1f546d237 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
 @@ -4,6 +4,9 @@
@@ -86,7 +86,15 @@ index 565bd580ba..62da8aee00 100644
  #include <algorithm>
  #include <iterator>
  #include <map>
-@@ -6868,6 +6871,17 @@ void ChromeContentBrowserClient::
+@@ -5782,6 +5785,7 @@ void ChromeContentBrowserClient::RemovePresentationObserver(
+ 
+ void ChromeContentBrowserClient::CreateThrottlesForNavigation(
+     content::NavigationThrottleRegistry& registry) {
++  avero::MaybeAddTrackingThrottle(registry);
+   CreateAndAddChromeThrottlesForNavigation(registry);
+ }
+ 
+@@ -6868,6 +6872,17 @@ void ChromeContentBrowserClient::
      return;
    }
  

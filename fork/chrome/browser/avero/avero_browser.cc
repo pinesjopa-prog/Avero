@@ -1,8 +1,11 @@
 #include "chrome/browser/avero/avero_browser.h"
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
+#include <memory>
 #include <set>
 #include <string>
 #include <string_view>
@@ -17,7 +20,9 @@
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/values.h"
 #include "build/build_config.h"
@@ -33,6 +38,11 @@
 #include "chrome/browser/themes/theme_service_factory.h"
 #include "components/prefs/pref_service.h"
 #include "content/public/browser/browser_thread.h"
+#include "content/public/browser/navigation_handle.h"
+#include "content/public/browser/navigation_throttle.h"
+#include "content/public/browser/navigation_throttle_registry.h"
+#include "content/public/browser/page_navigator.h"
+#include "content/public/browser/web_contents.h"
 #include "mojo/public/cpp/bindings/remote.h"
 #include "mojo/public/cpp/system/data_pipe.h"
 #include "net/http/http_response_headers.h"
@@ -41,6 +51,8 @@
 #include "services/network/public/cpp/self_deleting_url_loader_factory.h"
 #include "services/network/public/mojom/url_loader.mojom.h"
 #include "services/network/public/mojom/url_response_head.mojom.h"
+#include "ui/base/page_transition_types.h"
+#include "ui/base/window_open_disposition.h"
 #include "url/gurl.h"
 
 namespace avero {
@@ -48,8 +60,60 @@ namespace avero {
 namespace {
 
 // ---- Privacy & Profile Defaults ----
-constexpr int kPrivacyDefaultsVersion = 3;
+constexpr int kPrivacyDefaultsVersion = 4;
 constexpr char kPrivacyMarker[] = "Avero Privacy Defaults";
+constexpr char kStripTrackingMarker[] = "Avero Strip Tracking";
+
+constexpr char kHttpsOnlyPref[] = "https_only_mode_enabled";
+constexpr char kCookieControlsPref[] = "profile.cookie_controls_mode";
+constexpr char kWebRtcPolicyPref[] = "webrtc.ip_handling_policy";
+constexpr char kDoNotTrackPref[] = "enable_do_not_track";
+constexpr char kDnsOverHttpsModePref[] = "dns_over_https.mode";
+constexpr char kPsTopicsPref[] = "privacy_sandbox.m1.topics_enabled";
+constexpr char kPsFledgePref[] = "privacy_sandbox.m1.fledge_enabled";
+constexpr char kPsAdMeasPref[] = "privacy_sandbox.m1.ad_measurement_enabled";
+
+// Fast in-memory flags for the engine-level URL tracking stripper.
+std::atomic<bool> g_strip_tracking_urls{true};
+std::atomic<int> g_stripped_urls_count{0};
+
+// Tracking query parameters stripped at the engine level before network I/O.
+constexpr auto kTrackingParams = std::to_array<std::string_view>({
+    "utm_source",
+    "utm_medium",
+    "utm_campaign",
+    "utm_term",
+    "utm_content",
+    "utm_id",
+    "utm_name",
+    "utm_referrer",
+    "utm_social",
+    "utm_social-type",
+    "fbclid",
+    "fb_action_ids",
+    "gclid",
+    "dclid",
+    "gbraid",
+    "wbraid",
+    "msclkid",
+    "yclid",
+    "ysclid",
+    "_openstat",
+    "igshid",
+    "igsh",
+    "twclid",
+    "ttclid",
+    "li_fat_id",
+    "mc_cid",
+    "mc_eid",
+    "_hsenc",
+    "_hsmi",
+    "mkt_tok",
+    "vero_id",
+    "oly_enc_id",
+    "rb_clickid",
+    "sclid",
+});
 
 // ---- Economy Prefs ----
 constexpr char kSleepState[] = "performance_tuning.high_efficiency_mode.state";
@@ -78,6 +142,99 @@ int ReadMarker(const base::FilePath& dir, const char* name) {
 void WriteMarker(const base::FilePath& dir, const char* name, int version) {
   base::WriteFile(dir.AppendASCII(name), base::NumberToString(version) + "\n");
 }
+
+bool IsTrackingParam(std::string_view key) {
+  std::string lower = base::ToLowerASCII(key);
+  for (std::string_view p : kTrackingParams) {
+    if (lower == p) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Strips tracking query parameters from `url`. Returns true and writes the
+// cleaned URL to `out` if at least one parameter was removed.
+bool StripTrackingParams(const GURL& url, GURL* out) {
+  if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS() || !url.has_query()) {
+    return false;
+  }
+  const std::string_view query = url.query();
+  std::vector<std::string_view> parts = base::SplitStringPiece(
+      query, "&", base::KEEP_WHITESPACE, base::SPLIT_WANT_NONEMPTY);
+  std::vector<std::string_view> kept;
+  kept.reserve(parts.size());
+  bool removed = false;
+
+  for (std::string_view part : parts) {
+    const size_t eq = part.find('=');
+    const std::string_view key =
+        (eq == std::string_view::npos) ? part : part.substr(0, eq);
+    if (IsTrackingParam(key)) {
+      removed = true;
+    } else {
+      kept.push_back(part);
+    }
+  }
+  if (!removed) {
+    return false;
+  }
+
+  GURL::Replacements repl;
+  std::string new_query;
+  if (kept.empty()) {
+    repl.ClearQuery();
+  } else {
+    new_query = base::JoinString(kept, "&");
+    repl.SetQueryStr(new_query);
+  }
+  *out = url.ReplaceComponents(repl);
+  return out->is_valid() && *out != url;
+}
+
+void OpenCleanedUrl(base::WeakPtr<content::WebContents> web_contents,
+                    const GURL& cleaned_url,
+                    const content::Referrer& referrer) {
+  if (!web_contents) {
+    return;
+  }
+  content::OpenURLParams params(cleaned_url, referrer,
+                                WindowOpenDisposition::kCurrentTab,
+                                ui::PAGE_TRANSITION_CLIENT_REDIRECT, false);
+  web_contents->OpenURL(params, /*navigation_handle_callback=*/{});
+}
+
+class AveroTrackingThrottle : public content::NavigationThrottle {
+ public:
+  explicit AveroTrackingThrottle(content::NavigationThrottleRegistry& registry)
+      : content::NavigationThrottle(registry) {}
+  ~AveroTrackingThrottle() override = default;
+
+  ThrottleCheckResult WillStartRequest() override {
+    if (!g_strip_tracking_urls.load(std::memory_order_relaxed)) {
+      return PROCEED;
+    }
+    content::NavigationHandle* handle = navigation_handle();
+    if (!handle || !handle->IsInPrimaryMainFrame() || handle->IsPost()) {
+      return PROCEED;
+    }
+    GURL cleaned;
+    if (!StripTrackingParams(handle->GetURL(), &cleaned)) {
+      return PROCEED;
+    }
+    g_stripped_urls_count.fetch_add(1, std::memory_order_relaxed);
+    if (content::WebContents* wc = handle->GetWebContents()) {
+      content::GetUIThreadTaskRunner({})->PostTask(
+          FROM_HERE,
+          base::BindOnce(&OpenCleanedUrl, wc->GetWeakPtr(), cleaned,
+                         content::Referrer(handle->GetReferrer())));
+      return CANCEL_AND_IGNORE;
+    }
+    return PROCEED;
+  }
+
+  const char* GetNameForLogging() override { return "AveroTrackingThrottle"; }
+};
 
 void SetBoolPref(PrefService* prefs, const char* path, bool value) {
   if (prefs && prefs->FindPreference(path)) {
@@ -120,11 +277,29 @@ void SetDefaultSearchDuckDuckGo(PrefService* prefs) {
 
 void ApplyPrivacyDefaults(Profile* profile) {
   const base::FilePath dir = profile->GetPath();
+  // Load persisted engine-level tracking URL stripper setting (default ON).
+  const base::FilePath strip_file = dir.AppendASCII(kStripTrackingMarker);
+  if (base::PathExists(strip_file)) {
+    g_strip_tracking_urls.store(ReadMarker(dir, kStripTrackingMarker) != 0,
+                                std::memory_order_relaxed);
+  } else {
+    g_strip_tracking_urls.store(true, std::memory_order_relaxed);
+  }
+
   const int applied = ReadMarker(dir, kPrivacyMarker);
   if (applied >= kPrivacyDefaultsVersion) {
     return;
   }
   PrefService* prefs = profile->GetPrefs();
+  PrefService* global = g_browser_process->local_state();
+
+  // Version 4: DoH automatic + Do Not Track header.
+  SetStringPref(global, kDnsOverHttpsModePref, "automatic");
+  SetBoolPref(prefs, kDoNotTrackPref, true);
+  if (applied >= 3) {
+    WriteMarker(dir, kPrivacyMarker, kPrivacyDefaultsVersion);
+    return;
+  }
 
   // Version 3: restore tabs on startup.
   SetIntPref(prefs, "session.restore_on_startup", 1);
@@ -145,17 +320,16 @@ void ApplyPrivacyDefaults(Profile* profile) {
   }
 
   // Version 1: protective defaults.
-  SetIntPref(prefs, "profile.cookie_controls_mode", 1);
-  SetBoolPref(prefs, "https_only_mode_enabled", true);
+  SetIntPref(prefs, kCookieControlsPref, 1);
+  SetBoolPref(prefs, kHttpsOnlyPref, true);
   SetIntPref(prefs, "net.network_prediction_options", 2);
-  SetStringPref(prefs, "webrtc.ip_handling_policy",
-                "default_public_interface_only");
+  SetStringPref(prefs, kWebRtcPolicyPref, "default_public_interface_only");
   SetBoolPref(prefs, "alternate_error_pages.enabled", false);
   SetBoolPref(prefs, "spellcheck.use_spelling_service", false);
   SetBoolPref(prefs, "url_keyed_anonymized_data_collection.enabled", false);
-  SetBoolPref(prefs, "privacy_sandbox.m1.topics_enabled", false);
-  SetBoolPref(prefs, "privacy_sandbox.m1.fledge_enabled", false);
-  SetBoolPref(prefs, "privacy_sandbox.m1.ad_measurement_enabled", false);
+  SetBoolPref(prefs, kPsTopicsPref, false);
+  SetBoolPref(prefs, kPsFledgePref, false);
+  SetBoolPref(prefs, kPsAdMeasPref, false);
 
   WriteMarker(dir, kPrivacyMarker, kPrivacyDefaultsVersion);
 }
@@ -171,6 +345,98 @@ void ApplyEconomyDefaults(Profile* profile) {
   SetBoolPref(global, kHoverMemory, true);
   SetBoolPref(global, kBackgroundMode, false);
   WriteMarker(dir, kEconomyMarker, kEconomyDefaultsVersion);
+}
+
+base::DictValue ReadPrivacyDict(Profile* profile) {
+  PrefService* global = g_browser_process->local_state();
+  PrefService* prefs = profile ? profile->GetPrefs() : nullptr;
+
+  const bool https_only =
+      (prefs && prefs->FindPreference(kHttpsOnlyPref))
+          ? prefs->GetBoolean(kHttpsOnlyPref)
+          : true;
+  const bool block_3p_cookies =
+      (prefs && prefs->FindPreference(kCookieControlsPref))
+          ? prefs->GetInteger(kCookieControlsPref) == 1
+          : true;
+  const bool webrtc_protect =
+      (prefs && prefs->FindPreference(kWebRtcPolicyPref))
+          ? prefs->GetString(kWebRtcPolicyPref) != "default"
+          : true;
+  const bool do_not_track =
+      (prefs && prefs->FindPreference(kDoNotTrackPref))
+          ? prefs->GetBoolean(kDoNotTrackPref)
+          : true;
+  const bool topics =
+      (prefs && prefs->FindPreference(kPsTopicsPref))
+          ? prefs->GetBoolean(kPsTopicsPref)
+          : false;
+  const bool fledge =
+      (prefs && prefs->FindPreference(kPsFledgePref))
+          ? prefs->GetBoolean(kPsFledgePref)
+          : false;
+  const bool ad_meas =
+      (prefs && prefs->FindPreference(kPsAdMeasPref))
+          ? prefs->GetBoolean(kPsAdMeasPref)
+          : false;
+  const bool block_privacy_sandbox = !(topics || fledge || ad_meas);
+  const bool doh_enabled =
+      (global && global->FindPreference(kDnsOverHttpsModePref))
+          ? global->GetString(kDnsOverHttpsModePref) != "off"
+          : true;
+
+  base::DictValue d;
+  d.Set("strip_tracking",
+        g_strip_tracking_urls.load(std::memory_order_relaxed));
+  d.Set("https_only", https_only);
+  d.Set("block_third_party_cookies", block_3p_cookies);
+  d.Set("webrtc_protect_ip", webrtc_protect);
+  d.Set("block_privacy_sandbox", block_privacy_sandbox);
+  d.Set("doh_enabled", doh_enabled);
+  d.Set("do_not_track", do_not_track);
+  d.Set("stripped_count",
+        g_stripped_urls_count.load(std::memory_order_relaxed));
+  return d;
+}
+
+base::DictValue UpdatePrivacyDict(Profile* profile, const std::string& json) {
+  std::optional<base::DictValue> in =
+      base::JSONReader::ReadDict(json, base::JSON_PARSE_RFC);
+  if (!in) {
+    return ReadPrivacyDict(profile);
+  }
+  PrefService* global = g_browser_process->local_state();
+  PrefService* prefs = profile ? profile->GetPrefs() : nullptr;
+
+  if (std::optional<bool> v = in->FindBool("strip_tracking")) {
+    g_strip_tracking_urls.store(*v, std::memory_order_relaxed);
+    if (profile) {
+      WriteMarker(profile->GetPath(), kStripTrackingMarker, *v ? 1 : 0);
+    }
+  }
+  if (std::optional<bool> v = in->FindBool("https_only")) {
+    SetBoolPref(prefs, kHttpsOnlyPref, *v);
+  }
+  if (std::optional<bool> v = in->FindBool("block_third_party_cookies")) {
+    SetIntPref(prefs, kCookieControlsPref, *v ? 1 : 0);
+  }
+  if (std::optional<bool> v = in->FindBool("webrtc_protect_ip")) {
+    SetStringPref(prefs, kWebRtcPolicyPref,
+                  *v ? "default_public_interface_only" : "default");
+  }
+  if (std::optional<bool> v = in->FindBool("block_privacy_sandbox")) {
+    const bool allow = !(*v);
+    SetBoolPref(prefs, kPsTopicsPref, allow);
+    SetBoolPref(prefs, kPsFledgePref, allow);
+    SetBoolPref(prefs, kPsAdMeasPref, allow);
+  }
+  if (std::optional<bool> v = in->FindBool("doh_enabled")) {
+    SetStringPref(global, kDnsOverHttpsModePref, *v ? "automatic" : "off");
+  }
+  if (std::optional<bool> v = in->FindBool("do_not_track")) {
+    SetBoolPref(prefs, kDoNotTrackPref, *v);
+  }
+  return ReadPrivacyDict(profile);
 }
 
 std::string ChromeNow() {
@@ -302,6 +568,7 @@ base::DictValue UpdateEconomyDict(Profile* profile, const std::string& json) {
 
 std::string FullStateJson(Profile* profile, base::DictValue appearance) {
   appearance.Set("economy", ReadEconomyDict(profile));
+  appearance.Set("privacy", ReadPrivacyDict(profile));
   return base::WriteJson(appearance).value_or("{}");
 }
 
@@ -448,6 +715,13 @@ class AveroSettingsURLLoaderFactory
                    base::WriteJson(eco).value_or("{}"), origin);
       return;
     }
+    if (url == "avero://settings/privacy") {
+      base::DictValue priv =
+          UpdatePrivacyDict(profile_, ExtractPostBody(request));
+      SendResponse(std::move(client), net::HTTP_OK,
+                   base::WriteJson(priv).value_or("{}"), origin);
+      return;
+    }
     if (url == "avero://settings/restart") {
       SendResponse(std::move(client), net::HTTP_OK, "{\"ok\":true}", origin);
       content::GetUIThreadTaskRunner({})->PostTask(
@@ -462,6 +736,18 @@ class AveroSettingsURLLoaderFactory
 };
 
 }  // namespace
+
+void MaybeAddTrackingThrottle(content::NavigationThrottleRegistry& registry) {
+  if (!g_strip_tracking_urls.load(std::memory_order_relaxed)) {
+    return;
+  }
+  content::NavigationHandle& handle = registry.GetNavigationHandle();
+  if (!handle.IsInPrimaryMainFrame() || !handle.GetURL().SchemeIsHTTPOrHTTPS() ||
+      !handle.GetURL().has_query()) {
+    return;
+  }
+  registry.AddThrottle(std::make_unique<AveroTrackingThrottle>(registry));
+}
 
 void InitProfile(Profile* profile) {
   if (!profile || profile->IsOffTheRecord()) {
