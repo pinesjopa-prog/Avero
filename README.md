@@ -1,8 +1,19 @@
 # Avero
 
+![Platform](https://img.shields.io/badge/platform-Windows%20x64-0078D6?style=flat-square)
+![Engine](https://img.shields.io/badge/engine-Chromium%20158-5b6cff?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.9.0-2ecc71?style=flat-square)
+![License](https://img.shields.io/badge/license-BSD--3--Clause-lightgrey?style=flat-square)
+
 Минималистичный приватный браузер для Windows на собственном форке **Chromium 158** с поддержкой современных видеокодеков (**H.264**, **AAC**, **Widevine DRM**), единым нативным интерфейсом и встроенной защитой приватности на уровне движка.
 
-Все элементы интерфейса Avero — новая вкладка, настройки, векторные узоры и панель защиты — встроены прямо в C++ движок браузера (**нативный WebUI**, без зависимости от расширения Avero).
+Все элементы интерфейса Avero — новая вкладка, настройки, векторные узоры, автообновление и панель защиты — встроены прямо в C++ движок браузера (**нативный WebUI**, без зависимости от расширения Avero).
+
+## Скриншоты
+
+| Новая вкладка с векторным узором «Паутина» | Единая панель «Интерфейс» | Вкладка «Защита» (приватность движка) |
+|---|---|---|
+| ![Новая вкладка Avero](docs/screenshots/newtab-web.png) | ![Панель интерфейса Avero](docs/screenshots/interface-panel.png) | ![Вкладка защиты Avero](docs/screenshots/privacy-panel.png) |
 
 ---
 
@@ -38,6 +49,10 @@
 - **Отображение памяти вкладки** при наведении курсора.
 - **Энергосбережение на ноутбуке** (выкл / ниже 20% / всегда от батареи).
 - **Лимит дискового кэша:** 256 МБ; браузер не остаётся в фоне после закрытия окон.
+
+### Обновления и перенос настроек
+- **Встроенное автообновление:** тихая проверка новых релизов на GitHub Releases каждые 6 часов + ручная кнопка «Проверить обновления» во вкладке *Браузер* и плашка для скачивания новой версии.
+- **Экспорт и импорт настроек (`.json`):** сохранение темы, акцента, узоров, плиток, шрифтов, экономии и приватности в один файл и восстановление в 1 клик.
 
 ---
 
@@ -97,13 +112,15 @@ powershell -ExecutionPolicy Bypass -File "tools\windows\build-chromium.ps1" -Roo
 powershell -ExecutionPolicy Bypass -File "tools\windows\package-avero-fork.ps1" -Root D:\avero-build -Jobs 5
 
 # 3. Сборка установщика Avero-Setup-X.Y.Z.exe (Inno Setup 6)
-iscc "/DAppVersion=0.8.2" "/DPackageDir=D:\avero-build\avero-browser" "/Odist" "installer\avero.iss"
+iscc "/DAppVersion=0.9.0" "/DPackageDir=D:\avero-build\avero-browser" "/Odist" "installer\avero.iss"
 ```
 
 ---
 
-## Лицензии сторонних компонентов
+## Лицензия
 
-Тексты лицензий прикладываются к каждой сборке (`THIRD_PARTY_NOTICES.txt`):
+Код Avero распространяется под лицензией **[BSD-3-Clause](LICENSE)**.
+
+Тексты лицензий сторонних компонентов прикладываются к каждой сборке (`THIRD_PARTY_NOTICES.txt`):
 - **Chromium** — BSD и лицензии составных частей (доступны в браузере по адресу `chrome://credits`).
 - **uBlock Origin Lite** — GNU GPLv3 (`avero_ubol/LICENSE.txt`), поставляется без изменений; исходный код: https://github.com/uBlockOrigin/uBOL-home.
