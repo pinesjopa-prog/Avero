@@ -1,0 +1,81 @@
+name: Проверка Avero
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Проверка UI, скриптов и структуры форка
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Проверка VERSION и структуры форка
+        run: |
+          python3 - <<'EOF'
+          import pathlib, re, sys
+
+          ver = pathlib.Path("VERSION").read_text(encoding="utf-8").strip()
+          if not re.fullmatch(r"\d+\.\d+\.\d+", ver):
+              sys.exit(f"Invalid VERSION: {ver!r}")
+          print(f"VERSION OK: {ver}")
+
+          required = [
+              "fork/chrome/browser/avero/BUILD.gn",
+              "fork/chrome/browser/avero/avero_startup.h",
+              "fork/chrome/browser/avero/avero_startup.cc",
+              "fork/chrome/browser/avero/avero_browser.h",
+              "fork/chrome/browser/avero/avero_browser.cc",
+              "fork/chrome/browser/avero/avero_newtab_ui.h",
+              "fork/chrome/browser/avero/avero_newtab_ui.cc",
+              "fork/patches/chromium-avero.patch",
+              "installer/avero.iss",
+              "resources/ui/newtab.html",
+              "resources/ui/newtab.css",
+              "resources/ui/newtab.js",
+              "resources/ui/vectors.js",
+              "resources/ui/palette.js",
+              "resources/ui/backgrounds.js",
+          ]
+          missing = [p for p in required if not pathlib.Path(p).is_file()]
+          if missing:
+              sys.exit(f"Missing required files: {missing}")
+          print(f"All {len(required)} required fork/UI files present.")
+          EOF
+
+      - name: Проверка JS и DOM ID нативного WebUI
+        run: |
+          for f in resources/ui/*.js; do
+            node --check "$f"
+            echo "JS OK: $f"
+          done
+          python3 - <<'EOF'
+          import pathlib, re, sys
+
+          html = pathlib.Path("resources/ui/newtab.html").read_text(encoding="utf-8")
+          js = pathlib.Path("resources/ui/newtab.js").read_text(encoding="utf-8")
+
+          if re.search(r"chrome\.(storage|fontSettings|tabs|runtime)\b", js):
+              sys.exit("Found residual chrome.* extension API call in resources/ui/newtab.js")
+
+          ids = sorted(set(re.findall(r"\$\('([^']+)'\)", js)))
+          missing = [
+              i for i in ids
+              if f'id="{i}"' not in html and f".id = '{i}'" not in js
+          ]
+          if missing:
+              sys.exit(f"Missing DOM IDs in newtab.html: {missing}")
+          print(f"DOM IDs verified OK ({len(ids)} IDs, 0 extension API calls).")
+          EOF
+
+      - name: Проверка синтаксиса Python-скриптов
+        run: |
+          python3 -m py_compile tools/brand_paks.py tools/fetch_ubol.py
+          echo "Python scripts OK."
