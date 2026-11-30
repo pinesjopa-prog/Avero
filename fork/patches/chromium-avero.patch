@@ -73,7 +73,7 @@ index 9aa6f338c7..a6ccfe54cf 100644
  #if BUILDFLAG(IS_WIN)
    // Verify that the profile is not on a network share and if so prepare to show
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 565bd580ba..a1f546d237 100644
+index 565bd580ba..f80ee07aee 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
 @@ -4,6 +4,9 @@
@@ -94,15 +94,17 @@ index 565bd580ba..a1f546d237 100644
    CreateAndAddChromeThrottlesForNavigation(registry);
  }
  
-@@ -6868,6 +6872,17 @@ void ChromeContentBrowserClient::
+@@ -6868,6 +6872,19 @@ void ChromeContentBrowserClient::
      return;
    }
  
 +  // Avero settings API (avero://settings/*) — only exposed to the built-in
-+  // Avero extension origin (in addition to X-Avero-Token verification).
++  // native Avero New Tab WebUI origins (in addition to X-Avero-Token verification).
 +  if (request_initiator_origin.has_value() &&
-+      request_initiator_origin->scheme() == extensions::kExtensionScheme &&
-+      request_initiator_origin->host() == avero::kAveroExtensionId) {
++      request_initiator_origin->scheme() == content::kChromeUIScheme &&
++      (request_initiator_origin->host() == chrome::kChromeUINewTabPageHost ||
++       request_initiator_origin->host() ==
++           chrome::kChromeUINewTabPageThirdPartyHost)) {
 +    factories->emplace(
 +        "avero",
 +        avero::CreateSettingsURLLoaderFactory(
@@ -205,6 +207,45 @@ index 7f404c6864..a47b9e655c 100644
    }
  
    // Only manage the overflow button when there are at least some views
+diff --git a/chrome/browser/ui/webui/BUILD.gn b/chrome/browser/ui/webui/BUILD.gn
+index 867d0cee38..8149009f0b 100644
+--- a/chrome/browser/ui/webui/BUILD.gn
++++ b/chrome/browser/ui/webui/BUILD.gn
+@@ -47,6 +47,7 @@ source_set("configs") {
+     ":signin_internals_ui",
+     ":webui",
+     "//chrome/browser/actor/ui:actor_overlay",
++    "//chrome/browser/avero",
+     "//chrome/browser/browser_actuator/internals",
+     "//chrome/browser/contextual_tasks:ui",
+     "//chrome/browser/glic",
+diff --git a/chrome/browser/ui/webui/chrome_web_ui_configs.cc b/chrome/browser/ui/webui/chrome_web_ui_configs.cc
+index 105d9e9726..07b2d03074 100644
+--- a/chrome/browser/ui/webui/chrome_web_ui_configs.cc
++++ b/chrome/browser/ui/webui/chrome_web_ui_configs.cc
+@@ -74,7 +74,9 @@
+ #endif  // BUILDFLAG(ENABLE_WEBUI_HISTORY)
+ 
+ #if BUILDFLAG(ENABLE_WEBUI_NTP)
++#include "chrome/browser/avero/avero_newtab_ui.h"
+ #include "chrome/browser/ui/webui/new_tab_page/new_tab_page_ui.h"
++#include "chrome/common/webui_url_constants.h"
+ #include "chrome/browser/ui/webui/new_tab_page_third_party/new_tab_page_third_party_ui.h"
+ #include "chrome/browser/ui/webui/side_panel/customize_chrome/customize_chrome_ui.h"
+ #endif  // BUILDFLAG(ENABLE_WEBUI_NTP)
+@@ -337,8 +339,10 @@ void RegisterChromeWebUIConfigs() {
+   map.AddWebUIConfig(std::make_unique<WebRtcLogsUIConfig>());
+   map.AddWebUIConfig(std::make_unique<RegionalCapabilitiesInternalsUIConfig>());
+ #if BUILDFLAG(ENABLE_WEBUI_NTP)
+-  map.AddWebUIConfig(std::make_unique<NewTabPageUIConfig>());
+-  map.AddWebUIConfig(std::make_unique<NewTabPageThirdPartyUIConfig>());
++  map.AddWebUIConfig(
++      avero::CreateNewTabUIConfig(chrome::kChromeUINewTabPageHost));
++  map.AddWebUIConfig(
++      avero::CreateNewTabUIConfig(chrome::kChromeUINewTabPageThirdPartyHost));
+   map.AddWebUIConfig(std::make_unique<CustomizeChromeUIConfig>());
+ #endif  // BUILDFLAG(ENABLE_WEBUI_NTP)
+ 
 diff --git a/chrome/common/chrome_constants.cc b/chrome/common/chrome_constants.cc
 index 1a6b899b4b..a090c86627 100644
 --- a/chrome/common/chrome_constants.cc

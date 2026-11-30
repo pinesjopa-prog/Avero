@@ -18,6 +18,8 @@ source_set("avero") {
   sources = [
     "avero_browser.cc",
     "avero_browser.h",
+    "avero_newtab_ui.cc",
+    "avero_newtab_ui.h",
   ]
 
   public_deps = [

@@ -299,25 +299,19 @@ void ApplyStartupSwitches(base::CommandLine* command_line) {
   base::FilePath exe_dir;
   base::PathService::Get(base::DIR_EXE, &exe_dir);
 
-  // Prepare built-in Avero extension with a fresh 256-bit launch token.
-  // Delete existing copy first: Chromium's base::CopyDirectory copies `from`
-  // *inside* `to` when `to` already exists, which would leave stale files.
-  base::FilePath avero_ext = exe_dir.AppendASCII("avero_ext");
-  if (!st.profile_root.empty() &&
-      base::PathExists(avero_ext.AppendASCII("manifest.json"))) {
-    const base::FilePath copy = st.profile_root.AppendASCII("Avero Extension");
-    base::CreateDirectory(copy.DirName());
-    base::DeletePathRecursively(copy);
+  // Generate a fresh 256-bit launch token in memory for the native Avero WebUI.
+  {
     std::array<uint8_t, 32> bytes = {};
     base::RandBytes(bytes);
-    const std::string token = base::ToLowerASCII(base::HexEncode(bytes));
-    if (base::CopyDirectory(avero_ext, copy, /*recursive=*/true) &&
-        base::WriteFile(copy.AppendASCII("token.js"),
-                        "const AVERO_TOKEN = '" + token + "';\n")) {
-      avero_ext = copy;
-      st.token = token;
-    } else {
-      LOG(WARNING) << "Avero: failed to copy built-in extension to profile";
+    st.token = base::ToLowerASCII(base::HexEncode(bytes));
+  }
+
+  // Clean up legacy Avero Extension folder from profile if present.
+  if (!st.profile_root.empty()) {
+    const base::FilePath legacy_ext =
+        st.profile_root.AppendASCII("Avero Extension");
+    if (base::PathExists(legacy_ext)) {
+      base::DeletePathRecursively(legacy_ext);
     }
   }
 
@@ -351,11 +345,12 @@ void ApplyStartupSwitches(base::CommandLine* command_line) {
     }
   }
 
-  // Append avero_ext, avero_ubol, and Avero Theme to --load-extension.
+  // Append built-in uBlock Origin Lite and Avero Theme to --load-extension.
+  // Avero New Tab & settings are native WebUI (no extension required).
   base::FilePath::StringType ext_list =
       command_line->GetSwitchValueNative("load-extension");
-  const std::array<base::FilePath, 3> candidates = {
-      avero_ext, exe_dir.AppendASCII("avero_ubol"), theme_dir};
+  const std::array<base::FilePath, 2> candidates = {
+      exe_dir.AppendASCII("avero_ubol"), theme_dir};
   for (const base::FilePath& ext : candidates) {
     if (ext.empty() || !base::PathExists(ext.AppendASCII("manifest.json"))) {
       continue;

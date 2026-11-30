@@ -24,6 +24,7 @@
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversions.h"
 #include "base/values.h"
 #include "build/build_config.h"
 #include "chrome/browser/avero/avero_startup.h"
@@ -31,6 +32,8 @@
 #include "chrome/browser/lifetime/application_lifetime.h"
 #include "chrome/browser/profiles/profile.h"
 #if BUILDFLAG(IS_WIN)
+#include <windows.h>
+
 #include "chrome/browser/profiles/profile_manager.h"
 #include "chrome/browser/profiles/profile_shortcut_manager.h"
 #endif
@@ -308,12 +311,7 @@ void ApplyPrivacyDefaults(Profile* profile) {
     return;
   }
 
-  // Version 2: pin Avero settings button on toolbar.
-  if (prefs && prefs->FindPreference("extensions.pinned_extensions")) {
-    base::ListValue pinned;
-    pinned.Append(kAveroExtensionId);
-    prefs->SetList("extensions.pinned_extensions", std::move(pinned));
-  }
+  // Version 2: no-op in 0.8.0+ (Avero UI is native WebUI, no extension pinned).
   if (applied >= 1) {
     WriteMarker(dir, kPrivacyMarker, kPrivacyDefaultsVersion);
     return;
@@ -566,9 +564,181 @@ base::DictValue UpdateEconomyDict(Profile* profile, const std::string& json) {
   return ReadEconomyDict(profile);
 }
 
+// ---- Native UI Settings & Fonts ----
+constexpr char kUiFile[] = "Avero UI.json";
+constexpr char kBgImageFile[] = "Avero Background.txt";
+constexpr size_t kMaxBgImageBytes = 8 * 1024 * 1024;  // 8 MB
+constexpr char kDefaultFontSizePref[] = "webkit.webprefs.default_font_size";
+
+base::DictValue ReadUiDict(Profile* profile) {
+  if (!profile) {
+    return base::DictValue();
+  }
+  std::string raw;
+  if (!base::ReadFileToString(profile->GetPath().AppendASCII(kUiFile), &raw)) {
+    return base::DictValue();
+  }
+  std::optional<base::DictValue> parsed =
+      base::JSONReader::ReadDict(raw, base::JSON_PARSE_RFC);
+  return parsed ? std::move(*parsed) : base::DictValue();
+}
+
+base::DictValue UpdateUiDict(Profile* profile, const std::string& json) {
+  base::DictValue current = ReadUiDict(profile);
+  if (!profile || json.empty()) {
+    return current;
+  }
+  std::optional<base::DictValue> patch =
+      base::JSONReader::ReadDict(json, base::JSON_PARSE_RFC);
+  if (!patch) {
+    return current;
+  }
+  if (patch->FindBool("__reset").value_or(false)) {
+    current.clear();
+  } else {
+    for (auto [k, v] : *patch) {
+      if (v.is_none()) {
+        current.Remove(k);
+      } else {
+        current.Set(k, std::move(v));
+      }
+    }
+  }
+  if (auto out = base::WriteJson(current)) {
+    base::WriteFile(profile->GetPath().AppendASCII(kUiFile), *out);
+  }
+  return current;
+}
+
+base::DictValue HandleBgImage(Profile* profile, const std::string& json) {
+  base::DictValue out;
+  if (!profile) {
+    out.Set("image", "");
+    return out;
+  }
+  const base::FilePath path = profile->GetPath().AppendASCII(kBgImageFile);
+  if (!json.empty()) {
+    if (std::optional<base::DictValue> in =
+            base::JSONReader::ReadDict(json, base::JSON_PARSE_RFC)) {
+      if (const std::string* img = in->FindString("image")) {
+        if (img->empty()) {
+          base::DeleteFile(path);
+        } else if (img->size() <= kMaxBgImageBytes &&
+                   base::StartsWith(*img, "data:image/",
+                                    base::CompareCase::INSENSITIVE_ASCII)) {
+          base::WriteFile(path, *img);
+        }
+      }
+    }
+  }
+  std::string saved;
+  if (base::ReadFileToString(path, &saved)) {
+    out.Set("image", std::move(saved));
+  } else {
+    out.Set("image", "");
+  }
+  return out;
+}
+
+#if BUILDFLAG(IS_WIN)
+int CALLBACK EnumFontFamiliesProc(const LOGFONTW* lf,
+                                  const TEXTMETRICW*,
+                                  DWORD,
+                                  LPARAM lparam) {
+  auto* names = reinterpret_cast<std::set<std::string>*>(lparam);
+  if (lf && lf->lfFaceName[0] != L'@' && lf->lfFaceName[0] != L'\0') {
+    names->insert(base::WideToUTF8(lf->lfFaceName));
+  }
+  return 1;
+}
+#endif
+
+base::ListValue GetSystemFontNames() {
+  std::set<std::string> names;
+#if BUILDFLAG(IS_WIN)
+  HDC hdc = ::GetDC(nullptr);
+  if (hdc) {
+    LOGFONTW lf = {};
+    lf.lfCharSet = DEFAULT_CHARSET;
+    ::EnumFontFamiliesExW(hdc, &lf, &EnumFontFamiliesProc,
+                          reinterpret_cast<LPARAM>(&names), 0);
+    ::ReleaseDC(nullptr, hdc);
+  }
+#endif
+  base::ListValue list;
+  for (const std::string& name : names) {
+    list.Append(name);
+  }
+  return list;
+}
+
+base::DictValue ReadFontsDict(Profile* profile, bool include_list) {
+  PrefService* prefs = profile ? profile->GetPrefs() : nullptr;
+  base::DictValue d;
+  std::string family;
+  if (prefs &&
+      prefs->FindPreference("webkit.webprefs.fonts.standard.Zyyy") &&
+      prefs->HasPrefPath("webkit.webprefs.fonts.standard.Zyyy")) {
+    family = prefs->GetString("webkit.webprefs.fonts.standard.Zyyy");
+  }
+  int font_size = 16;
+  if (prefs && prefs->FindPreference(kDefaultFontSizePref)) {
+    font_size = prefs->GetInteger(kDefaultFontSizePref);
+  }
+  d.Set("fontFamily", family);
+  d.Set("fontSize", std::clamp(font_size, 12, 24));
+  if (include_list) {
+    d.Set("fonts", GetSystemFontNames());
+  }
+  return d;
+}
+
+base::DictValue UpdateFontsDict(Profile* profile, const std::string& json) {
+  if (json.empty()) {
+    return ReadFontsDict(profile, /*include_list=*/true);
+  }
+  PrefService* prefs = profile ? profile->GetPrefs() : nullptr;
+  if (std::optional<base::DictValue> in =
+          base::JSONReader::ReadDict(json, base::JSON_PARSE_RFC)) {
+    if (const std::string* family = in->FindString("fontFamily")) {
+      constexpr auto kFontPrefs = std::to_array<const char*>({
+          "webkit.webprefs.fonts.standard.Zyyy",
+          "webkit.webprefs.fonts.sansserif.Zyyy",
+          "webkit.webprefs.fonts.serif.Zyyy",
+          "webkit.webprefs.fonts.standard.Cyrl",
+          "webkit.webprefs.fonts.sansserif.Cyrl",
+          "webkit.webprefs.fonts.serif.Cyrl",
+      });
+      for (const char* pref_name : kFontPrefs) {
+        if (!prefs || !prefs->FindPreference(pref_name)) {
+          continue;
+        }
+        if (family->empty()) {
+          prefs->ClearPref(pref_name);
+        } else {
+          prefs->SetString(pref_name, *family);
+        }
+      }
+    }
+    if (std::optional<int> sz = in->FindInt("fontSize")) {
+      const int clamped = std::clamp(*sz, 12, 24);
+      if (prefs && prefs->FindPreference(kDefaultFontSizePref)) {
+        if (clamped == 16) {
+          prefs->ClearPref(kDefaultFontSizePref);
+        } else {
+          prefs->SetInteger(kDefaultFontSizePref, clamped);
+        }
+      }
+    }
+  }
+  return ReadFontsDict(profile, /*include_list=*/false);
+}
+
 std::string FullStateJson(Profile* profile, base::DictValue appearance) {
   appearance.Set("economy", ReadEconomyDict(profile));
   appearance.Set("privacy", ReadPrivacyDict(profile));
+  appearance.Set("ui", ReadUiDict(profile));
+  appearance.Set("fonts", ReadFontsDict(profile, /*include_list=*/true));
   return base::WriteJson(appearance).value_or("{}");
 }
 
@@ -682,8 +852,14 @@ class AveroSettingsURLLoaderFactory
       mojo::PendingRemote<network::mojom::URLLoaderClient> client,
       const net::MutableNetworkTrafficAnnotationTag& traffic_annotation)
       override {
-    const std::string origin =
-        std::string("chrome-extension://") + kAveroExtensionId;
+    std::string origin = "chrome://new-tab-page";
+    if (request.request_initiator.has_value()) {
+      const std::string init = request.request_initiator->Serialize();
+      if (init == "chrome://new-tab-page" ||
+          init == "chrome://new-tab-page-third-party") {
+        origin = init;
+      }
+    }
     if (request.method == "OPTIONS") {
       SendResponse(std::move(client), net::HTTP_NO_CONTENT, "", origin,
                    "text/plain");
@@ -706,6 +882,25 @@ class AveroSettingsURLLoaderFactory
           UpdateAppearanceSettings(ExtractPostBody(request));
       SendResponse(std::move(client), net::HTTP_OK,
                    FullStateJson(profile_, std::move(appearance)), origin);
+      return;
+    }
+    if (url == "avero://settings/ui") {
+      base::DictValue ui = UpdateUiDict(profile_, ExtractPostBody(request));
+      SendResponse(std::move(client), net::HTTP_OK,
+                   base::WriteJson(ui).value_or("{}"), origin);
+      return;
+    }
+    if (url == "avero://settings/bg-image") {
+      base::DictValue bg = HandleBgImage(profile_, ExtractPostBody(request));
+      SendResponse(std::move(client), net::HTTP_OK,
+                   base::WriteJson(bg).value_or("{}"), origin);
+      return;
+    }
+    if (url == "avero://settings/fonts") {
+      base::DictValue fonts =
+          UpdateFontsDict(profile_, ExtractPostBody(request));
+      SendResponse(std::move(client), net::HTTP_OK,
+                   base::WriteJson(fonts).value_or("{}"), origin);
       return;
     }
     if (url == "avero://settings/economy") {

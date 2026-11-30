@@ -58,6 +58,7 @@ Name: "desktopicon"; Description: "Значок на рабочем столе";
 ; Старые версии встроенных расширений, языковых файлов и движка (включая файлы CEF из 0.6.x)
 ; удаляются перед распаковкой новой версии. Профиль (%LOCALAPPDATA%\Avero\User Data) не трогается.
 Type: filesandordirs; Name: "{app}\avero_ext"
+Type: filesandordirs; Name: "{app}\avero_ui"
 Type: filesandordirs; Name: "{app}\avero_ubol"
 Type: filesandordirs; Name: "{app}\locales"
 Type: filesandordirs; Name: "{app}\licenses"

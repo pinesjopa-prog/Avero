@@ -106,9 +106,9 @@ Get-ChildItem "$Dest\locales" -Filter "*.pak.info" -ErrorAction SilentlyContinue
 
 Move-Item -Force "$Dest\chrome.exe" "$Dest\Avero.exe"
 
-New-Item -ItemType Directory -Force -Path "$Dest\avero_ext" | Out-Null
-Copy-Item -Recurse "$Repo\resources\extension\*" "$Dest\avero_ext\"
-Copy-Item -Force "$Repo\resources\icon.png" "$Dest\avero_ext\icon.png"
+New-Item -ItemType Directory -Force -Path "$Dest\avero_ui" | Out-Null
+Copy-Item -Recurse "$Repo\resources\ui\*" "$Dest\avero_ui\"
+Copy-Item -Force "$Repo\resources\icon.png" "$Dest\avero_ui\icon.png"
 Copy-Item -Recurse $ubol "$Dest\avero_ubol"
 Copy-Item -Force "$Repo\resources\THIRD_PARTY_NOTICES.txt" "$Dest\THIRD_PARTY_NOTICES.txt"
 
