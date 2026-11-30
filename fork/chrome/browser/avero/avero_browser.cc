@@ -982,6 +982,44 @@ void InitProfile(Profile* profile) {
 #endif
 }
 
+std::string HandleSettingsCall(Profile* profile,
+                               std::string_view path,
+                               const std::string& json_body) {
+  if (path == "get") {
+    return FullStateJson(profile, GetAppearanceStateDict());
+  }
+  if (path == "set") {
+    base::DictValue appearance = UpdateAppearanceSettings(json_body);
+    return FullStateJson(profile, std::move(appearance));
+  }
+  if (path == "ui") {
+    base::DictValue ui = UpdateUiDict(profile, json_body);
+    return base::WriteJson(ui).value_or("{}");
+  }
+  if (path == "bg-image") {
+    base::DictValue bg = HandleBgImage(profile, json_body);
+    return base::WriteJson(bg).value_or("{}");
+  }
+  if (path == "fonts") {
+    base::DictValue fonts = UpdateFontsDict(profile, json_body);
+    return base::WriteJson(fonts).value_or("{}");
+  }
+  if (path == "economy") {
+    base::DictValue eco = UpdateEconomyDict(profile, json_body);
+    return base::WriteJson(eco).value_or("{}");
+  }
+  if (path == "privacy") {
+    base::DictValue priv = UpdatePrivacyDict(profile, json_body);
+    return base::WriteJson(priv).value_or("{}");
+  }
+  if (path == "restart") {
+    content::GetUIThreadTaskRunner({})->PostTask(
+        FROM_HERE, base::BindOnce(&chrome::AttemptRestart));
+    return "{\"ok\":true}";
+  }
+  return "{\"error\":\"not found\"}";
+}
+
 mojo::PendingRemote<network::mojom::URLLoaderFactory>
 CreateSettingsURLLoaderFactory(Profile* profile) {
   return AveroSettingsURLLoaderFactory::Create(profile);

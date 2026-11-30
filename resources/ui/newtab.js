@@ -53,18 +53,9 @@ let clockPrefs = { format: '24', seconds: false };
 const vectorRenderer = new AveroVectorRenderer($('vector-layer'));
 const syncChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('avero-ui') : null;
 
-// ---------- Связь с браузером (avero://settings/*) ----------
-async function callBrowser(path, body) {
-  const r = await fetch(`avero://settings/${path}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Avero-Token': typeof AVERO_TOKEN === 'string' ? AVERO_TOKEN : '',
-    },
-    body: body !== undefined ? JSON.stringify(body) : '',
-  });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return r.json();
+// ---------- Связь с браузером (нативный C++ WebUIMessageHandler) ----------
+function callBrowser(path, body) {
+  return averoCallBrowser(path, body);
 }
 
 let statusTimer;

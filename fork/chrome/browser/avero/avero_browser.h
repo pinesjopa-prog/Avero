@@ -3,6 +3,9 @@
 #ifndef CHROME_BROWSER_AVERO_AVERO_BROWSER_H_
 #define CHROME_BROWSER_AVERO_AVERO_BROWSER_H_
 
+#include <string>
+#include <string_view>
+
 #include "mojo/public/cpp/bindings/pending_remote.h"
 #include "services/network/public/mojom/url_loader_factory.mojom.h"
 
@@ -21,6 +24,12 @@ void InitProfile(Profile* profile);
 // Registers the Avero engine-level URL tracking parameter stripper throttle
 // on primary main-frame HTTP/HTTPS navigations.
 void MaybeAddTrackingThrottle(content::NavigationThrottleRegistry& registry);
+
+// Handles a native WebUI settings IPC call (get, set, ui, bg-image, fonts,
+// economy, privacy, restart) and returns a JSON string.
+std::string HandleSettingsCall(Profile* profile,
+                               std::string_view path,
+                               const std::string& json_body);
 
 // Creates a URLLoaderFactory handling
 // avero://settings/{get,set,economy,privacy,restart}.

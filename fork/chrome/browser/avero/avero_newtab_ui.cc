@@ -12,11 +12,14 @@
 #include "base/memory/ref_counted_memory.h"
 #include "base/path_service.h"
 #include "base/task/thread_pool.h"
+#include "base/values.h"
+#include "chrome/browser/avero/avero_browser.h"
 #include "chrome/browser/avero/avero_startup.h"
 #include "chrome/browser/profiles/profile.h"
 #include "content/public/browser/web_ui.h"
 #include "content/public/browser/web_ui_controller.h"
 #include "content/public/browser/web_ui_data_source.h"
+#include "content/public/browser/web_ui_message_handler.h"
 #include "content/public/common/url_constants.h"
 #include "services/network/public/mojom/content_security_policy.mojom.h"
 
@@ -87,11 +90,41 @@ void HandleAssetRequest(const std::string& path,
       base::BindOnce(&ReadAssetFileOnPool, file_path), std::move(callback));
 }
 
+class AveroMessageHandler : public content::WebUIMessageHandler {
+ public:
+  AveroMessageHandler() = default;
+  ~AveroMessageHandler() override = default;
+
+  void RegisterMessages() override {
+    web_ui()->RegisterMessageCallback(
+        "averoCall",
+        base::BindRepeating(&AveroMessageHandler::HandleAveroCall,
+                            base::Unretained(this)));
+  }
+
+ private:
+  void HandleAveroCall(const base::ListValue& args) {
+    if (args.size() < 2 || !args[0].is_string() || !args[1].is_string()) {
+      return;
+    }
+    AllowJavascript();
+    const std::string& cb_id = args[0].GetString();
+    const std::string& path = args[1].GetString();
+    const std::string body =
+        (args.size() >= 3 && args[2].is_string()) ? args[2].GetString() : "";
+    std::string result =
+        HandleSettingsCall(Profile::FromWebUI(web_ui()), path, body);
+    CallJavascriptFunction("window.__averoCallback", base::Value(cb_id),
+                           base::Value(result));
+  }
+};
+
 class AveroNewTabUI : public content::WebUIController {
  public:
   AveroNewTabUI(content::WebUI* web_ui, std::string host)
       : content::WebUIController(web_ui) {
     Profile* profile = Profile::FromWebUI(web_ui);
+    web_ui->AddMessageHandler(std::make_unique<AveroMessageHandler>());
     content::WebUIDataSource* source =
         content::WebUIDataSource::CreateAndAdd(profile, host);
 
