@@ -48,6 +48,7 @@ struct State {
   std::string launch_json;
   std::string settings_json;
   base::DictValue launch_palette;
+  std::string ddg_theme_query;
   bool launch_dark = false;
   std::string token;
 };
@@ -153,6 +154,36 @@ Palette MakePalette(const AppearanceSettings& settings, bool dark) {
 
 std::string Css(const std::string& c) {
   return "rgb(" + c.substr(1, c.size() - 2) + ")";
+}
+
+// Converts "[r, g, b]" produced by Hsl() into lowercase 6-digit hex "rrggbb".
+std::string RgbBracketToHex(std::string_view c) {
+  if (c.size() < 7 || c.front() != '[' || c.back() != ']') {
+    return "1b1b1f";
+  }
+  std::string_view inner = c.substr(1, c.size() - 2);
+  std::array<int, 3> rgb = {0, 0, 0};
+  size_t pos = 0;
+  for (int i = 0; i < 3; ++i) {
+    size_t comma = inner.find(',', pos);
+    std::string_view part = (comma == std::string_view::npos)
+                                ? inner.substr(pos)
+                                : inner.substr(pos, comma - pos);
+    int v = 0;
+    base::StringToInt(base::TrimWhitespaceASCII(part, base::TRIM_ALL), &v);
+    rgb[i] = std::clamp(v, 0, 255);
+    if (comma == std::string_view::npos) {
+      break;
+    }
+    pos = comma + 1;
+  }
+  constexpr std::string_view kHex = "0123456789abcdef";
+  std::string out(6, '0');
+  for (size_t i = 0; i < 3; ++i) {
+    out[i * 2] = kHex[static_cast<size_t>((rgb[i] >> 4) & 0xF)];
+    out[i * 2 + 1] = kHex[static_cast<size_t>(rgb[i] & 0xF)];
+  }
+  return out;
 }
 
 std::string ThemeManifest(const AppearanceSettings& settings, bool dark) {
@@ -332,6 +363,17 @@ void ApplyStartupSwitches(base::CommandLine* command_line) {
     st.launch_palette.Set("text", Css(p.text));
     st.launch_palette.Set("muted", Css(p.muted));
     st.launch_palette.Set("icon", Css(p.icon));
+
+    const std::string bg = RgbBracketToHex(p.base);
+    const std::string field = RgbBracketToHex(p.field);
+    const std::string text = RgbBracketToHex(p.text);
+    const std::string muted = RgbBracketToHex(p.muted);
+    const std::string accent = RgbBracketToHex(p.icon);
+    st.ddg_theme_query =
+        std::string("kae=") + (st.launch_dark ? "d" : "-1") +
+        "&k7=" + bg + "&kj=" + field + "&k8=" + text +
+        "&k9=" + accent + "&kx=" + muted + "&kaa=" + muted +
+        "&k21=" + field;
   }
 
   base::FilePath theme_dir;
@@ -376,6 +418,10 @@ const std::string& GetSettingsToken() {
 
 bool IsLaunchDark() {
   return GetState().launch_dark;
+}
+
+std::string GetDuckDuckGoThemeQuery() {
+  return GetState().ddg_theme_query;
 }
 
 base::DictValue GetAppearanceStateDict() {

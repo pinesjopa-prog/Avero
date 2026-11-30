@@ -13,10 +13,10 @@ const UI_DEFAULTS = {
   ntpClockFormat: '24',
   ntpClockSeconds: false,
   ntpClockSize: 'md',
-  ntpSearchEngine: 'ddg',
   ntpTileSize: 'normal',
   ntpRadius: 'round',
   ntpGlass: true,
+  ntpThemeSearch: true,
   ntpBackground: 'none',
   ntpBgDim: 0,
   ntpBgBlur: 0,
@@ -26,14 +26,6 @@ const UI_DEFAULTS = {
   ntpVecColor: 'accent',
   ntpVecAnimate: true,
   ntpVecInteractive: true,
-};
-
-const SEARCH_ENGINES = {
-  ddg: { action: 'https://duckduckgo.com/', param: 'q', placeholder: 'Поиск DuckDuckGo' },
-  yandex: { action: 'https://yandex.ru/search/', param: 'text', placeholder: 'Поиск Яндекс' },
-  google: { action: 'https://www.google.com/search', param: 'q', placeholder: 'Поиск Google' },
-  startpage: { action: 'https://www.startpage.com/sp/search', param: 'query', placeholder: 'Поиск Startpage' },
-  brave: { action: 'https://search.brave.com/search', param: 'q', placeholder: 'Поиск Brave' },
 };
 
 const DEFAULT_SHORTCUTS = [
@@ -47,6 +39,7 @@ const MAX_SHORTCUTS = 12;
 let browserSettings = { ...BROWSER_DEFAULTS };
 let uiState = { ...UI_DEFAULTS };
 let bgImageData = '';
+let ddgThemeQuery = '';
 let economy = null;
 let privacy = null;
 let clockPrefs = { format: '24', seconds: false };
@@ -239,6 +232,22 @@ function buildVectorPicker() {
   }
 }
 
+function syncSearchThemeInputs(enabled) {
+  const form = $('search-form');
+  for (const el of form.querySelectorAll('input[data-ddg-theme]')) el.remove();
+  if (!enabled || !ddgThemeQuery) return;
+  for (const pair of ddgThemeQuery.split('&')) {
+    const [k, val] = pair.split('=');
+    if (!k || val === undefined) continue;
+    const inp = document.createElement('input');
+    inp.type = 'hidden';
+    inp.name = k;
+    inp.value = val;
+    inp.dataset.ddgTheme = '1';
+    form.append(inp);
+  }
+}
+
 // ---------- Применение всех настроек новой вкладки ----------
 function applyAllUi() {
   const v = (k) => (uiState[k] !== undefined ? uiState[k] : UI_DEFAULTS[k]);
@@ -265,13 +274,10 @@ function applyAllUi() {
   check($('opt-clock-size'), cSize);
   tick();
 
-  // Поисковик
-  const engKey = SEARCH_ENGINES[v('ntpSearchEngine')] ? v('ntpSearchEngine') : 'ddg';
-  const eng = SEARCH_ENGINES[engKey];
-  $('search-form').action = eng.action;
-  $('search-input').name = eng.param;
-  $('search-input').placeholder = eng.placeholder;
-  $('opt-engine').value = engKey;
+  // Поисковик (только DuckDuckGo + нативная тема Avero)
+  const themeSearch = Boolean(v('ntpThemeSearch'));
+  $('opt-theme-search').checked = themeSearch;
+  syncSearchThemeInputs(themeSearch);
 
   // Плитки, скругления, стекло
   const tSize = String(v('ntpTileSize'));
@@ -709,8 +715,8 @@ $('opt-date').addEventListener('change', (e) => saveUi({ ntpShowDate: e.target.c
 $('opt-search').addEventListener('change', (e) => saveUi({ ntpShowSearch: e.target.checked }));
 $('opt-shortcuts').addEventListener('change', (e) => saveUi({ ntpShowShortcuts: e.target.checked }));
 $('opt-clock-sec').addEventListener('change', (e) => saveUi({ ntpClockSeconds: e.target.checked }));
-$('opt-engine').addEventListener('change', (e) => saveUi({ ntpSearchEngine: e.target.value }));
 $('opt-glass').addEventListener('change', (e) => saveUi({ ntpGlass: e.target.checked }));
+$('opt-theme-search').addEventListener('change', (e) => saveUi({ ntpThemeSearch: e.target.checked }));
 
 for (const b of $('opt-clock-fmt').querySelectorAll('button')) {
   b.addEventListener('click', () => saveUi({ ntpClockFormat: b.dataset.value }));
@@ -822,6 +828,7 @@ averoApplyPalette({
 }).then((state) => {
   if (!state) return;
   browserSettings = state;
+  ddgThemeQuery = typeof state.ddg_theme_query === 'string' ? state.ddg_theme_query : '';
   renderBrowser();
   economy = state.economy && 'sleep' in state.economy ? state.economy : null;
   renderEconomy();

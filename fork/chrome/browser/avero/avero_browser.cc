@@ -76,9 +76,10 @@ constexpr char kPsTopicsPref[] = "privacy_sandbox.m1.topics_enabled";
 constexpr char kPsFledgePref[] = "privacy_sandbox.m1.fledge_enabled";
 constexpr char kPsAdMeasPref[] = "privacy_sandbox.m1.ad_measurement_enabled";
 
-// Fast in-memory flags for the engine-level URL tracking stripper.
+// Fast in-memory flags for engine-level URL tracking stripper & search theming.
 std::atomic<bool> g_strip_tracking_urls{true};
 std::atomic<int> g_stripped_urls_count{0};
+std::atomic<bool> g_theme_search{true};
 
 // Tracking query parameters stripped at the engine level before network I/O.
 constexpr auto kTrackingParams = std::to_array<std::string_view>({
@@ -207,6 +208,36 @@ void OpenCleanedUrl(base::WeakPtr<content::WebContents> web_contents,
   web_contents->OpenURL(params, /*navigation_handle_callback=*/{});
 }
 
+bool IsDuckDuckGoSearchHost(std::string_view host) {
+  return host == "duckduckgo.com" || host == "www.duckduckgo.com" ||
+         host == "html.duckduckgo.com";
+}
+
+bool ApplyDuckDuckGoTheme(const GURL& url, GURL* out) {
+  if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS() ||
+      !IsDuckDuckGoSearchHost(url.host())) {
+    return false;
+  }
+  const std::string_view path = url.path();
+  if (!path.empty() && path != "/" && path != "/html" && path != "/html/") {
+    return false;
+  }
+  const std::string_view query = url.query();
+  if (query.find("k7=") != std::string_view::npos) {
+    return false;  // already themed
+  }
+  const std::string theme_q = GetDuckDuckGoThemeQuery();
+  if (theme_q.empty()) {
+    return false;
+  }
+  std::string new_query =
+      query.empty() ? theme_q : (std::string(query) + "&" + theme_q);
+  GURL::Replacements repl;
+  repl.SetQueryStr(new_query);
+  *out = url.ReplaceComponents(repl);
+  return out->is_valid() && *out != url;
+}
+
 class AveroTrackingThrottle : public content::NavigationThrottle {
  public:
   explicit AveroTrackingThrottle(content::NavigationThrottleRegistry& registry)
@@ -214,22 +245,34 @@ class AveroTrackingThrottle : public content::NavigationThrottle {
   ~AveroTrackingThrottle() override = default;
 
   ThrottleCheckResult WillStartRequest() override {
-    if (!g_strip_tracking_urls.load(std::memory_order_relaxed)) {
-      return PROCEED;
-    }
     content::NavigationHandle* handle = navigation_handle();
     if (!handle || !handle->IsInPrimaryMainFrame() || handle->IsPost()) {
       return PROCEED;
     }
-    GURL cleaned;
-    if (!StripTrackingParams(handle->GetURL(), &cleaned)) {
+    GURL target = handle->GetURL();
+    bool changed = false;
+    if (g_strip_tracking_urls.load(std::memory_order_relaxed)) {
+      GURL cleaned;
+      if (StripTrackingParams(target, &cleaned)) {
+        g_stripped_urls_count.fetch_add(1, std::memory_order_relaxed);
+        target = std::move(cleaned);
+        changed = true;
+      }
+    }
+    if (g_theme_search.load(std::memory_order_relaxed)) {
+      GURL themed;
+      if (ApplyDuckDuckGoTheme(target, &themed)) {
+        target = std::move(themed);
+        changed = true;
+      }
+    }
+    if (!changed) {
       return PROCEED;
     }
-    g_stripped_urls_count.fetch_add(1, std::memory_order_relaxed);
     if (content::WebContents* wc = handle->GetWebContents()) {
       content::GetUIThreadTaskRunner({})->PostTask(
           FROM_HERE,
-          base::BindOnce(&OpenCleanedUrl, wc->GetWeakPtr(), cleaned,
+          base::BindOnce(&OpenCleanedUrl, wc->GetWeakPtr(), target,
                          content::Referrer(handle->GetReferrer())));
       return CANCEL_AND_IGNORE;
     }
@@ -595,7 +638,11 @@ base::DictValue UpdateUiDict(Profile* profile, const std::string& json) {
   }
   if (patch->FindBool("__reset").value_or(false)) {
     current.clear();
+    g_theme_search.store(true, std::memory_order_relaxed);
   } else {
+    if (std::optional<bool> ts = patch->FindBool("ntpThemeSearch")) {
+      g_theme_search.store(*ts, std::memory_order_relaxed);
+    }
     for (auto [k, v] : *patch) {
       if (v.is_none()) {
         current.Remove(k);
@@ -739,6 +786,7 @@ std::string FullStateJson(Profile* profile, base::DictValue appearance) {
   appearance.Set("privacy", ReadPrivacyDict(profile));
   appearance.Set("ui", ReadUiDict(profile));
   appearance.Set("fonts", ReadFontsDict(profile, /*include_list=*/true));
+  appearance.Set("ddg_theme_query", GetDuckDuckGoThemeQuery());
   return base::WriteJson(appearance).value_or("{}");
 }
 
@@ -933,12 +981,17 @@ class AveroSettingsURLLoaderFactory
 }  // namespace
 
 void MaybeAddTrackingThrottle(content::NavigationThrottleRegistry& registry) {
-  if (!g_strip_tracking_urls.load(std::memory_order_relaxed)) {
+  const bool strip = g_strip_tracking_urls.load(std::memory_order_relaxed);
+  const bool theme = g_theme_search.load(std::memory_order_relaxed);
+  if (!strip && !theme) {
     return;
   }
   content::NavigationHandle& handle = registry.GetNavigationHandle();
-  if (!handle.IsInPrimaryMainFrame() || !handle.GetURL().SchemeIsHTTPOrHTTPS() ||
-      !handle.GetURL().has_query()) {
+  const GURL& url = handle.GetURL();
+  if (!handle.IsInPrimaryMainFrame() || !url.SchemeIsHTTPOrHTTPS()) {
+    return;
+  }
+  if (!url.has_query() && !(theme && IsDuckDuckGoSearchHost(url.host()))) {
     return;
   }
   registry.AddThrottle(std::make_unique<AveroTrackingThrottle>(registry));
@@ -947,6 +1000,13 @@ void MaybeAddTrackingThrottle(content::NavigationThrottleRegistry& registry) {
 void InitProfile(Profile* profile) {
   if (!profile || profile->IsOffTheRecord()) {
     return;
+  }
+
+  // Load persisted search-theming preference (default ON).
+  {
+    const base::DictValue ui = ReadUiDict(profile);
+    g_theme_search.store(ui.FindBool("ntpThemeSearch").value_or(true),
+                         std::memory_order_relaxed);
   }
 
   if (ThemeService* theme_service = ThemeServiceFactory::GetForProfile(profile)) {

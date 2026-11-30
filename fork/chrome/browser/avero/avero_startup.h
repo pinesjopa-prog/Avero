@@ -26,6 +26,10 @@ const std::string& GetSettingsToken();
 // Whether the theme prepared for this launch is dark.
 bool IsLaunchDark();
 
+// Returns DuckDuckGo URL theme query parameters matching the current launch
+// palette (kae, k7, kj, k8, k9, kx, kaa, k21).
+std::string GetDuckDuckGoThemeQuery();
+
 // Returns the appearance state dictionary (mode, accent, restart_required, dark, palette).
 base::DictValue GetAppearanceStateDict();
 
