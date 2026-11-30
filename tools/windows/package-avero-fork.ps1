@@ -109,6 +109,7 @@ Move-Item -Force "$Dest\chrome.exe" "$Dest\Avero.exe"
 New-Item -ItemType Directory -Force -Path "$Dest\avero_ui" | Out-Null
 Copy-Item -Recurse "$Repo\resources\ui\*" "$Dest\avero_ui\"
 Copy-Item -Force "$Repo\resources\icon.png" "$Dest\avero_ui\icon.png"
+Copy-Item -Force "$Repo\VERSION" "$Dest\avero_ui\version.txt"
 Copy-Item -Recurse $ubol "$Dest\avero_ubol"
 Copy-Item -Force "$Repo\resources\THIRD_PARTY_NOTICES.txt" "$Dest\THIRD_PARTY_NOTICES.txt"
 

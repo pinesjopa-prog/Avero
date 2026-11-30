@@ -21,6 +21,7 @@
 #include "base/json/json_writer.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/path_service.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
@@ -781,7 +782,21 @@ base::DictValue UpdateFontsDict(Profile* profile, const std::string& json) {
   return ReadFontsDict(profile, /*include_list=*/false);
 }
 
+std::string ReadAveroVersion() {
+  base::FilePath exe_dir;
+  if (!base::PathService::Get(base::DIR_EXE, &exe_dir)) {
+    return "0.0.0";
+  }
+  std::string ver;
+  if (!base::ReadFileToString(
+          exe_dir.AppendASCII("avero_ui").AppendASCII("version.txt"), &ver)) {
+    return "0.0.0";
+  }
+  return std::string(base::TrimWhitespaceASCII(ver, base::TRIM_ALL));
+}
+
 std::string FullStateJson(Profile* profile, base::DictValue appearance) {
+  appearance.Set("avero_version", ReadAveroVersion());
   appearance.Set("economy", ReadEconomyDict(profile));
   appearance.Set("privacy", ReadPrivacyDict(profile));
   appearance.Set("ui", ReadUiDict(profile));

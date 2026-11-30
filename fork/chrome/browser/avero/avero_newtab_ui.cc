@@ -141,7 +141,7 @@ class AveroNewTabUI : public content::WebUIController {
         "img-src 'self' data: blob: https: http:;");
     source->OverrideContentSecurityPolicy(
         network::mojom::CSPDirectiveName::ConnectSrc,
-        "connect-src 'self' avero:;");
+        "connect-src 'self' avero: https://api.github.com;");
     source->OverrideContentSecurityPolicy(
         network::mojom::CSPDirectiveName::FormAction,
         "form-action https: http:;");

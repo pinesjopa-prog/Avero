@@ -20,6 +20,14 @@
     <section id="shortcuts" aria-label="Быстрые плитки"></section>
   </main>
 
+  <!-- Плашка доступного обновления (показывается только при новой версии) -->
+  <div id="update-pill" hidden>
+    <span class="upd-dot" aria-hidden="true"></span>
+    <span id="upd-pill-text">Доступно обновление Avero</span>
+    <a id="upd-pill-link" href="#" target="_blank" rel="noopener">Скачать</a>
+    <button id="upd-pill-close" type="button" class="icon-btn" aria-label="Скрыть">×</button>
+  </div>
+
   <!-- Отдельная кнопка настройки интерфейса -->
   <button id="ui-btn" type="button" aria-haspopup="dialog" aria-expanded="false" title="Настройка интерфейса и браузера">
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -38,6 +46,7 @@
       <div class="ui-head-title">
         <img src="icon.png" alt="" width="18" height="18">
         <h2>Настройки Avero</h2>
+        <span id="avero-ver-badge" class="ver-badge"></span>
       </div>
       <button id="ui-close" type="button" class="icon-btn" aria-label="Закрыть">×</button>
     </div>
@@ -284,6 +293,22 @@
               <option value="1">Ниже 20%</option>
               <option value="2">От батареи</option>
             </select>
+          </div>
+        </div>
+
+        <div class="ui-group">
+          <div class="ui-title">Обновления и резервная копия</div>
+          <div class="about-row">
+            <span id="about-ver">Avero</span>
+            <button type="button" id="upd-check" class="btn-secondary btn-sm">Проверить обновления</button>
+          </div>
+          <div id="upd-status" class="upd-status" aria-live="polite"></div>
+          <div class="backup-row">
+            <button type="button" id="cfg-export" class="btn-secondary btn-sm">Экспорт (.json)</button>
+            <label class="file-btn">
+              <input type="file" id="cfg-import" accept="application/json,.json">
+              Импорт (.json)
+            </label>
           </div>
         </div>
       </section>

@@ -40,6 +40,8 @@ let browserSettings = { ...BROWSER_DEFAULTS };
 let uiState = { ...UI_DEFAULTS };
 let bgImageData = '';
 let ddgThemeQuery = '';
+let averoVersion = '0.0.0';
+let fontState = { fontFamily: '', fontSize: 16 };
 let economy = null;
 let privacy = null;
 let clockPrefs = { format: '24', seconds: false };
@@ -453,6 +455,7 @@ function renderFonts(fState) {
   }
   select.value = fState.fontFamily || '';
   const sz = Number(fState.fontSize || 16);
+  fontState = { fontFamily: fState.fontFamily || '', fontSize: sz };
   $('font-size').value = String(sz);
   $('font-size-value').textContent = `${sz} px`;
 }
@@ -460,6 +463,7 @@ function renderFonts(fState) {
 $('font').addEventListener('change', async (e) => {
   try {
     await callBrowser('fonts', { fontFamily: e.target.value });
+    fontState.fontFamily = e.target.value;
     status('Шрифт применён');
   } catch {
     status('Не удалось сохранить');
@@ -470,7 +474,9 @@ $('font-size').addEventListener('input', (e) => {
 });
 $('font-size').addEventListener('change', async (e) => {
   try {
-    await callBrowser('fonts', { fontSize: Number(e.target.value) });
+    const sz = Number(e.target.value);
+    await callBrowser('fonts', { fontSize: sz });
+    fontState.fontSize = sz;
     status('Размер шрифта применён');
   } catch {
     status('Не удалось сохранить');
@@ -787,6 +793,177 @@ $('ui-reset').addEventListener('click', async () => {
   status('Все настройки сброшены');
 });
 
+// ---------- Автообновление (GitHub Releases) ----------
+const REPO_RELEASES_API = 'https://api.github.com/repos/pinesjopa-prog/Avero/releases/latest';
+const UPD_CACHE_KEY = 'averoUpdateCheck';
+const UPD_DISMISS_KEY = 'averoUpdateDismissed';
+const UPD_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+function parseSemver(v) {
+  return String(v || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+}
+
+function isNewerVersion(latest, current) {
+  const a = parseSemver(latest);
+  const b = parseSemver(current);
+  for (let i = 0; i < 3; i++) {
+    if ((a[i] || 0) > (b[i] || 0)) return true;
+    if ((a[i] || 0) < (b[i] || 0)) return false;
+  }
+  return false;
+}
+
+function showUpdatePill(ver, url) {
+  try {
+    if (localStorage.getItem(UPD_DISMISS_KEY) === ver) return;
+  } catch {}
+  $('upd-pill-text').textContent = `Доступна Avero ${ver}`;
+  $('upd-pill-link').href = url;
+  $('update-pill').hidden = false;
+  $('upd-pill-close').onclick = () => {
+    $('update-pill').hidden = true;
+    try { localStorage.setItem(UPD_DISMISS_KEY, ver); } catch {}
+  };
+}
+
+async function checkForUpdates(manual) {
+  const box = $('upd-status');
+  if (manual) {
+    $('upd-check').disabled = true;
+    box.textContent = 'Проверяю обновления…';
+  }
+  try {
+    const r = await fetch(REPO_RELEASES_API, {
+      headers: { Accept: 'application/vnd.github+json' },
+      cache: 'no-store',
+    });
+    if (!r.ok) {
+      if (manual) box.textContent = r.status === 404
+        ? 'Репозиторий пока приватный или релиз недоступен'
+        : `Ошибка проверки (HTTP ${r.status})`;
+      return;
+    }
+    const rel = await r.json();
+    const latest = String(rel.tag_name || '').replace(/^v/i, '');
+    const exeAsset = Array.isArray(rel.assets)
+      ? rel.assets.find((a) => typeof a.name === 'string' && a.name.endsWith('.exe'))
+      : null;
+    const downloadUrl = (exeAsset && exeAsset.browser_download_url) || rel.html_url || '';
+    const safeUrl = normalizeUrl(downloadUrl);
+    try {
+      localStorage.setItem(UPD_CACHE_KEY, JSON.stringify({ ts: Date.now(), latest, url: safeUrl }));
+    } catch {}
+    if (latest && safeUrl && isNewerVersion(latest, averoVersion)) {
+      if (manual) {
+        box.replaceChildren();
+        box.append(document.createTextNode(`Доступна версия ${latest} — `));
+        const a = document.createElement('a');
+        a.href = safeUrl;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = 'Скачать установщик';
+        box.append(a);
+      }
+      showUpdatePill(latest, safeUrl);
+    } else if (manual) {
+      box.textContent = `Установлена актуальная версия (${averoVersion})`;
+    }
+  } catch {
+    if (manual) box.textContent = 'Нет подключения к GitHub';
+  } finally {
+    if (manual) $('upd-check').disabled = false;
+  }
+}
+
+function maybeAutoCheckUpdates() {
+  if (!averoVersion || averoVersion === '0.0.0') return;
+  try {
+    const cached = JSON.parse(localStorage.getItem(UPD_CACHE_KEY) || 'null');
+    if (cached && Date.now() - cached.ts < UPD_INTERVAL_MS) {
+      if (cached.latest && cached.url && isNewerVersion(cached.latest, averoVersion)) {
+        showUpdatePill(cached.latest, cached.url);
+      }
+      return;
+    }
+  } catch {}
+  checkForUpdates(false);
+}
+
+$('upd-check').addEventListener('click', () => checkForUpdates(true));
+
+// ---------- Экспорт / импорт настроек (.json) ----------
+$('cfg-export').addEventListener('click', () => {
+  const payload = {
+    avero_backup: 1,
+    version: averoVersion,
+    exported_at: new Date().toISOString(),
+    appearance: { mode: browserSettings.mode, accent: browserSettings.accent },
+    ui: uiState,
+    fonts: fontState,
+    economy: economy || undefined,
+    privacy: privacy ? {
+      strip_tracking: privacy.strip_tracking,
+      https_only: privacy.https_only,
+      block_third_party_cookies: privacy.block_third_party_cookies,
+      webrtc_protect_ip: privacy.webrtc_protect_ip,
+      block_privacy_sandbox: privacy.block_privacy_sandbox,
+      doh_enabled: privacy.doh_enabled,
+      do_not_track: privacy.do_not_track,
+    } : undefined,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `avero-settings-${averoVersion}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  status('Настройки сохранены в файл');
+});
+
+$('cfg-import').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const data = JSON.parse(text);
+    if (!data || typeof data !== 'object' || data.avero_backup !== 1) {
+      status('Неверный файл настроек Avero');
+      return;
+    }
+    if (data.appearance && typeof data.appearance === 'object') {
+      await setBrowser({
+        mode: data.appearance.mode || BROWSER_DEFAULTS.mode,
+        accent: data.appearance.accent || BROWSER_DEFAULTS.accent,
+      });
+    }
+    if (data.ui && typeof data.ui === 'object') {
+      const cleanUi = {};
+      for (const k of [...Object.keys(UI_DEFAULTS), 'ntpShortcuts']) {
+        if (k in data.ui) cleanUi[k] = data.ui[k];
+      }
+      await saveUi(cleanUi);
+    }
+    if (data.fonts && typeof data.fonts === 'object') {
+      const f = await callBrowser('fonts', {
+        fontFamily: typeof data.fonts.fontFamily === 'string' ? data.fonts.fontFamily : '',
+        fontSize: Number(data.fonts.fontSize) || 16,
+      });
+      renderFonts(f);
+    }
+    if (data.economy && typeof data.economy === 'object') {
+      await setEconomy(data.economy);
+    }
+    if (data.privacy && typeof data.privacy === 'object') {
+      await setPrivacy(data.privacy);
+    }
+    status('Настройки импортированы');
+  } catch {
+    status('Не удалось прочитать файл');
+  }
+});
+
 // Синхронизация между открытыми новыми вкладками
 if (syncChannel) {
   syncChannel.onmessage = (e) => {
@@ -828,8 +1005,12 @@ averoApplyPalette({
 }).then((state) => {
   if (!state) return;
   browserSettings = state;
+  averoVersion = typeof state.avero_version === 'string' ? state.avero_version : '0.0.0';
+  $('avero-ver-badge').textContent = `v${averoVersion}`;
+  $('about-ver').textContent = `Avero ${averoVersion}`;
   ddgThemeQuery = typeof state.ddg_theme_query === 'string' ? state.ddg_theme_query : '';
   renderBrowser();
+  maybeAutoCheckUpdates();
   economy = state.economy && 'sleep' in state.economy ? state.economy : null;
   renderEconomy();
   privacy = state.privacy && 'strip_tracking' in state.privacy ? state.privacy : null;
