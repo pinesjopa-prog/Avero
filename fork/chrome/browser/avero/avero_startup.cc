@@ -41,6 +41,7 @@ constexpr char kDiskCacheSize[] = "268435456";  // 256 MB
 struct AppearanceSettings {
   std::string mode = "system";  // system | light | dark
   std::string accent = kDefaultAccent;
+  bool force_dark = false;
 };
 
 struct State {
@@ -225,6 +226,7 @@ std::string SettingsToJson(const AppearanceSettings& s) {
   base::DictValue d;
   d.Set("mode", s.mode);
   d.Set("accent", s.accent);
+  d.Set("force_dark", s.force_dark);
   return base::WriteJson(d).value_or("{}");
 }
 
@@ -244,6 +246,9 @@ void MergeJson(std::string_view json, AppearanceSettings& s) {
     if (ParseColor(*accent, unused)) {
       s.accent = base::ToLowerASCII(*accent);
     }
+  }
+  if (std::optional<bool> fd = d->FindBool("force_dark")) {
+    s.force_dark = *fd;
   }
 }
 
@@ -324,11 +329,19 @@ void ApplyStartupSwitches(base::CommandLine* command_line) {
 
   ApplyPrivacyAndEconomySwitches(command_line);
 
-  State& st = GetState();
-  st.profile_root = ResolveProfileRoot(command_line);
-
   base::FilePath exe_dir;
   base::PathService::Get(base::DIR_EXE, &exe_dir);
+
+  // Portable mode: if avero_portable.txt sits next to Avero.exe, store the
+  // profile in <exe_dir>\User Data unless --user-data-dir is explicitly given.
+  if (!command_line->HasSwitch("user-data-dir") &&
+      base::PathExists(exe_dir.AppendASCII("avero_portable.txt"))) {
+    command_line->AppendSwitchPath("user-data-dir",
+                                   exe_dir.AppendASCII("User Data"));
+  }
+
+  State& st = GetState();
+  st.profile_root = ResolveProfileRoot(command_line);
 
   // Generate a fresh 256-bit launch token in memory for the native Avero WebUI.
   {
@@ -355,6 +368,15 @@ void ApplyStartupSwitches(base::CommandLine* command_line) {
   }
   st.settings_json = st.launch_json = SettingsToJson(s);
   st.launch_dark = IsDark(s);
+  if (s.force_dark) {
+    std::string enabled = command_line->GetSwitchValueASCII("enable-features");
+    if (!enabled.empty()) {
+      enabled += ",";
+    }
+    enabled += "WebContentsForceDark";
+    command_line->RemoveSwitch("enable-features");
+    command_line->AppendSwitchASCII("enable-features", enabled);
+  }
   {
     const Palette p = MakePalette(s, st.launch_dark);
     st.launch_palette.clear();

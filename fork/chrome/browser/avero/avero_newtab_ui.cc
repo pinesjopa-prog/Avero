@@ -16,6 +16,7 @@
 #include "chrome/browser/avero/avero_browser.h"
 #include "chrome/browser/avero/avero_startup.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/common/webui_url_constants.h"
 #include "content/public/browser/web_ui.h"
 #include "content/public/browser/web_ui_controller.h"
 #include "content/public/browser/web_ui_data_source.h"
@@ -31,6 +32,9 @@ constexpr auto kAllowedFiles = std::to_array<std::string_view>({
     "newtab.html",
     "newtab.css",
     "newtab.js",
+    "incognito.html",
+    "incognito.css",
+    "incognito.js",
     "vectors.js",
     "backgrounds.js",
     "palette.js",
@@ -38,21 +42,21 @@ constexpr auto kAllowedFiles = std::to_array<std::string_view>({
     "token.js",
 });
 
-std::string NormalizeAssetPath(std::string_view raw_path) {
-  // Strip query string and fragment if present.
+std::string NormalizeAssetPath(std::string_view raw_path, bool is_incognito) {
   const size_t cut = raw_path.find_first_of("?#");
-  std::string_view p = (cut == std::string_view::npos) ? raw_path : raw_path.substr(0, cut);
+  std::string_view p =
+      (cut == std::string_view::npos) ? raw_path : raw_path.substr(0, cut);
   while (!p.empty() && p.front() == '/') {
     p.remove_prefix(1);
   }
   if (p.empty() || p == "index.html") {
-    return "newtab.html";
+    return is_incognito ? "incognito.html" : "newtab.html";
   }
   return std::string(p);
 }
 
-bool ShouldHandleAsset(const std::string& path) {
-  const std::string norm = NormalizeAssetPath(path);
+bool ShouldHandleAsset(bool is_incognito, const std::string& path) {
+  const std::string norm = NormalizeAssetPath(path, is_incognito);
   for (std::string_view allowed : kAllowedFiles) {
     if (norm == allowed) {
       return true;
@@ -70,9 +74,10 @@ scoped_refptr<base::RefCountedMemory> ReadAssetFileOnPool(
   return base::MakeRefCounted<base::RefCountedString>(std::move(data));
 }
 
-void HandleAssetRequest(const std::string& path,
+void HandleAssetRequest(bool is_incognito,
+                        const std::string& path,
                         content::WebUIDataSource::GotDataCallback callback) {
-  const std::string norm = NormalizeAssetPath(path);
+  const std::string norm = NormalizeAssetPath(path, is_incognito);
   if (norm == "token.js") {
     std::string js = "const AVERO_TOKEN = '" + GetSettingsToken() + "';\n";
     std::move(callback).Run(
@@ -121,15 +126,18 @@ class AveroMessageHandler : public content::WebUIMessageHandler {
 
 class AveroNewTabUI : public content::WebUIController {
  public:
-  AveroNewTabUI(content::WebUI* web_ui, std::string host)
+  AveroNewTabUI(content::WebUI* web_ui, std::string host, bool is_incognito)
       : content::WebUIController(web_ui) {
     Profile* profile = Profile::FromWebUI(web_ui);
-    web_ui->AddMessageHandler(std::make_unique<AveroMessageHandler>());
+    if (!is_incognito) {
+      web_ui->AddMessageHandler(std::make_unique<AveroMessageHandler>());
+    }
     content::WebUIDataSource* source =
         content::WebUIDataSource::CreateAndAdd(profile, host);
 
-    source->SetRequestFilter(base::BindRepeating(&ShouldHandleAsset),
-                             base::BindRepeating(&HandleAssetRequest));
+    source->SetRequestFilter(
+        base::BindRepeating(&ShouldHandleAsset, is_incognito),
+        base::BindRepeating(&HandleAssetRequest, is_incognito));
     source->DisableTrustedTypesCSP();
     source->OverrideContentSecurityPolicy(
         network::mojom::CSPDirectiveName::ScriptSrc, "script-src 'self';");
@@ -152,30 +160,42 @@ class AveroNewTabUI : public content::WebUIController {
 
 class AveroNewTabUIConfig : public content::WebUIConfig {
  public:
-  explicit AveroNewTabUIConfig(std::string_view host)
-      : content::WebUIConfig(content::kChromeUIScheme, host), host_(host) {}
+  AveroNewTabUIConfig(std::string_view host, bool is_incognito)
+      : content::WebUIConfig(content::kChromeUIScheme, host),
+        host_(host),
+        is_incognito_(is_incognito) {}
   ~AveroNewTabUIConfig() override = default;
 
   bool IsWebUIEnabled(content::BrowserContext* browser_context) override {
     Profile* profile = Profile::FromBrowserContext(browser_context);
-    return profile && !profile->IsOffTheRecord();
+    if (!profile) {
+      return false;
+    }
+    return is_incognito_ ? profile->IsOffTheRecord()
+                         : !profile->IsOffTheRecord();
   }
 
   std::unique_ptr<content::WebUIController> CreateWebUIController(
       content::WebUI* web_ui,
       const GURL& url) override {
-    return std::make_unique<AveroNewTabUI>(web_ui, host_);
+    return std::make_unique<AveroNewTabUI>(web_ui, host_, is_incognito_);
   }
 
  private:
   std::string host_;
+  bool is_incognito_;
 };
 
 }  // namespace
 
 std::unique_ptr<content::WebUIConfig> CreateNewTabUIConfig(
     std::string_view host) {
-  return std::make_unique<AveroNewTabUIConfig>(host);
+  return std::make_unique<AveroNewTabUIConfig>(host, /*is_incognito=*/false);
+}
+
+std::unique_ptr<content::WebUIConfig> CreateIncognitoNewTabUIConfig() {
+  return std::make_unique<AveroNewTabUIConfig>(chrome::kChromeUINewTabHost,
+                                               /*is_incognito=*/true);
 }
 
 }  // namespace avero

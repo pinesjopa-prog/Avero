@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Инкогнито — Avero</title>
+  <link rel="stylesheet" href="incognito.css">
+</head>
+<body>
+  <canvas id="inc-vec" aria-hidden="true"></canvas>
+
+  <main>
+    <div class="shield" aria-hidden="true">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+        <path d="M9 12l2 2 4-4"></path>
+      </svg>
+    </div>
+
+    <h1>Режим инкогнито Avero</h1>
+    <p class="lead">Ваша активность в этом окне не сохраняется на устройстве, а встроенная защита движка продолжает вырезать трекинг-метки и блокировать рекламу.</p>
+
+    <form id="inc-search" action="https://duckduckgo.com/" method="get">
+      <input name="q" placeholder="Приватный поиск DuckDuckGo" autocomplete="off" autofocus aria-label="Поиск">
+      <input type="hidden" name="kae" value="d">
+      <input type="hidden" name="k7" value="14161f">
+      <input type="hidden" name="kj" value="1e2130">
+      <input type="hidden" name="k8" value="e6e8f2">
+      <input type="hidden" name="k9" value="8a9cff">
+    </form>
+
+    <div class="cards">
+      <section class="card">
+        <h2>Avero не сохраняет</h2>
+        <ul>
+          <li>Историю посещений и поиска</li>
+          <li>Файлы cookie и локальные данные сайтов</li>
+          <li>Введённые формы и временный кэш</li>
+        </ul>
+      </section>
+      <section class="card">
+        <h2>Что может быть видно</h2>
+        <ul>
+          <li>Посещаемым сайтам (ваш IP без VPN)</li>
+          <li>Интернет-провайдеру или администратору сети</li>
+          <li>Скачанные файлы и созданные закладки останутся</li>
+        </ul>
+      </section>
+    </div>
+  </main>
+
+  <script src="incognito.js"></script>
+</body>
+</html>

@@ -121,6 +121,10 @@
             <span>Тема Avero в поисковике<small>Красит DuckDuckGo в цвета текущей темы и акцента</small></span>
             <input type="checkbox" id="opt-theme-search">
           </label>
+          <label class="ui-switch">
+            <span>Тёмная тема для всех сайтов<small>Принудительный тёмный режим (Auto Dark Mode, нужен перезапуск)</small></span>
+            <input type="checkbox" id="opt-force-dark">
+          </label>
         </div>
       </section>
 
@@ -209,9 +213,22 @@
       <!-- Вкладка 4: Приватность (уровень движка Chromium) -->
       <section class="ui-tab-pane" data-pane="privacy" hidden>
         <div class="ui-group" id="privacy-box">
-          <div class="priv-stat">
-            <span class="priv-dot" aria-hidden="true"></span>
-            <span>Защита движка активна · очищено ссылок: <b id="priv-stripped-count">0</b></span>
+          <div class="priv-dash">
+            <div class="priv-dash-head">
+              <span class="priv-dot" id="priv-dot" aria-hidden="true"></span>
+              <span id="priv-score">Защита движка активна</span>
+              <button type="button" id="priv-enable-all" class="ui-link" hidden>Включить всё</button>
+            </div>
+            <div class="priv-cards">
+              <div class="priv-card">
+                <b id="priv-stripped-count">0</b>
+                <span>за сессию</span>
+              </div>
+              <div class="priv-card">
+                <b id="priv-stripped-total">0</b>
+                <span>всего очищено</span>
+              </div>
+            </div>
           </div>
 
           <div class="ui-title" style="margin-top:10px">Сетевая приватность</div>
@@ -246,6 +263,10 @@
           <label class="ui-switch">
             <span>Заголовок Do Not Track<small>Отправляет сайтам запрос «не отслеживать»</small></span>
             <input type="checkbox" id="priv-dnt">
+          </label>
+          <label class="ui-switch">
+            <span>Очищать следы при закрытии<small>Удаляет историю и кэш при выходе (пароли и сессии сохраняются)</small></span>
+            <input type="checkbox" id="priv-clear-exit">
           </label>
         </div>
       </section>
@@ -297,12 +318,22 @@
         </div>
 
         <div class="ui-group">
-          <div class="ui-title">Обновления и резервная копия</div>
-          <div class="about-row">
-            <span id="about-ver">Avero</span>
-            <button type="button" id="upd-check" class="btn-secondary btn-sm">Проверить обновления</button>
+          <div class="ui-title">О браузере и резервная копия</div>
+          <div class="about-card">
+            <div class="about-row">
+              <strong id="about-ver">Avero</strong>
+              <button type="button" id="upd-check" class="btn-secondary btn-sm">Обновления</button>
+            </div>
+            <div class="about-meta">
+              <span>Движок: Chromium 158</span>
+              <span>Лицензия: BSD-3-Clause</span>
+            </div>
+            <div class="about-links">
+              <a href="https://github.com/pinesjopa-prog/Avero" target="_blank" rel="noopener">GitHub</a>
+              <a href="https://github.com/pinesjopa-prog/Avero/releases" target="_blank" rel="noopener">Релизы</a>
+            </div>
+            <div id="upd-status" class="upd-status" aria-live="polite"></div>
           </div>
-          <div id="upd-status" class="upd-status" aria-live="polite"></div>
           <div class="backup-row">
             <button type="button" id="cfg-export" class="btn-secondary btn-sm">Экспорт (.json)</button>
             <label class="file-btn">
@@ -320,10 +351,10 @@
     </div>
   </aside>
 
-  <!-- Модалка добавления быстрой плитки -->
+  <!-- Модалка добавления/редактирования быстрой плитки -->
   <div id="sc-modal" class="modal-backdrop" hidden>
-    <form id="sc-form" class="modal" role="dialog" aria-label="Добавить сайт">
-      <h3>Добавить сайт</h3>
+    <form id="sc-form" class="modal" role="dialog" aria-label="Настройка сайта">
+      <h3 id="sc-modal-title">Добавить сайт</h3>
       <label>Название
         <input type="text" id="sc-title" maxlength="32" placeholder="Например, YouTube" required>
       </label>
@@ -332,7 +363,7 @@
       </label>
       <div class="modal-actions">
         <button type="button" id="sc-cancel" class="btn-secondary">Отмена</button>
-        <button type="submit" class="btn-primary">Добавить</button>
+        <button type="submit" id="sc-submit" class="btn-primary">Добавить</button>
       </div>
     </form>
   </div>

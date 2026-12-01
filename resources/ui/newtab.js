@@ -3,7 +3,7 @@
 // Все настройки хранятся в профиле браузера через C++ API avero://settings/*.
 const $ = (id) => document.getElementById(id);
 
-const BROWSER_DEFAULTS = { mode: 'system', accent: '#5b6cff' };
+const BROWSER_DEFAULTS = { mode: 'system', accent: '#5b6cff', force_dark: false };
 const UI_DEFAULTS = {
   ntpShowGreeting: false,
   ntpShowClock: true,
@@ -338,8 +338,8 @@ function applyAllUi() {
 // ---------- Тема и цвет окна (C++ avero://settings) ----------
 async function setBrowser(patch) {
   try {
-    const { mode, accent } = { ...browserSettings, ...patch };
-    browserSettings = await callBrowser('set', { mode, accent });
+    const { mode, accent, force_dark } = { ...browserSettings, ...patch };
+    browserSettings = await callBrowser('set', { mode, accent, force_dark: Boolean(force_dark) });
     renderBrowser();
     status(browserSettings.restart_required ? 'Нужен перезапуск Avero' : 'Сохранено');
   } catch {
@@ -353,6 +353,7 @@ function renderBrowser() {
   const known = AVERO_ACCENTS.some((a) => a.value === browserSettings.accent);
   check($('accent'), known ? browserSettings.accent : 'custom');
   $('accent-custom-dot').style.background = known ? '' : browserSettings.accent;
+  $('opt-force-dark').checked = Boolean(browserSettings.force_dark);
 }
 
 function hslToHex(h, s, l) {
@@ -549,7 +550,20 @@ function renderPrivacy() {
   $('priv-webrtc').checked = Boolean(privacy.webrtc_protect_ip);
   $('priv-sandbox').checked = Boolean(privacy.block_privacy_sandbox);
   $('priv-dnt').checked = Boolean(privacy.do_not_track);
+  $('priv-clear-exit').checked = Boolean(privacy.clear_on_exit);
   $('priv-stripped-count').textContent = String(Number(privacy.stripped_count) || 0);
+  $('priv-stripped-total').textContent = String(Number(privacy.stripped_total) || 0);
+
+  const coreKeys = [
+    'strip_tracking', 'https_only', 'doh_enabled',
+    'block_third_party_cookies', 'webrtc_protect_ip',
+    'block_privacy_sandbox', 'do_not_track',
+  ];
+  const score = coreKeys.filter((k) => Boolean(privacy[k])).length;
+  const level = score === 7 ? 'Максимальная' : score >= 5 ? 'Высокая' : 'Базовая';
+  $('priv-score').textContent = `Защита: ${level} (${score}/7)`;
+  $('priv-dot').classList.toggle('warn', score < 7);
+  $('priv-enable-all').hidden = score === 7;
 }
 
 async function setPrivacy(patch) {
@@ -569,6 +583,16 @@ $('priv-cookies').addEventListener('change', (e) => setPrivacy({ block_third_par
 $('priv-webrtc').addEventListener('change', (e) => setPrivacy({ webrtc_protect_ip: e.target.checked }));
 $('priv-sandbox').addEventListener('change', (e) => setPrivacy({ block_privacy_sandbox: e.target.checked }));
 $('priv-dnt').addEventListener('change', (e) => setPrivacy({ do_not_track: e.target.checked }));
+$('priv-clear-exit').addEventListener('change', (e) => setPrivacy({ clear_on_exit: e.target.checked }));
+$('priv-enable-all').addEventListener('click', () => setPrivacy({
+  strip_tracking: true,
+  https_only: true,
+  doh_enabled: true,
+  block_third_party_cookies: true,
+  webrtc_protect_ip: true,
+  block_privacy_sandbox: true,
+  do_not_track: true,
+}));
 
 // ---------- Быстрые плитки сайтов ----------
 function normalizeUrl(raw) {
@@ -588,6 +612,9 @@ function getShortcuts() {
   return Array.isArray(uiState.ntpShortcuts) ? uiState.ntpShortcuts : DEFAULT_SHORTCUTS;
 }
 
+let editingTileIdx = -1;
+let dragFromIdx = -1;
+
 function renderShortcuts() {
   const list = getShortcuts();
   const box = $('shortcuts');
@@ -598,6 +625,35 @@ function renderShortcuts() {
     a.className = 'tile';
     a.href = item.url;
     a.title = `${item.title} — ${item.url}`;
+    a.draggable = true;
+
+    a.addEventListener('dragstart', (e) => {
+      dragFromIdx = idx;
+      a.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(idx));
+    });
+    a.addEventListener('dragover', (e) => {
+      if (dragFromIdx < 0 || dragFromIdx === idx) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      a.classList.add('drag-over');
+    });
+    a.addEventListener('dragleave', () => a.classList.remove('drag-over'));
+    a.addEventListener('drop', (e) => {
+      e.preventDefault();
+      a.classList.remove('drag-over');
+      if (dragFromIdx < 0 || dragFromIdx === idx) return;
+      const next = [...getShortcuts()];
+      const [moved] = next.splice(dragFromIdx, 1);
+      next.splice(idx, 0, moved);
+      dragFromIdx = -1;
+      saveUi({ ntpShortcuts: next });
+    });
+    a.addEventListener('dragend', () => {
+      dragFromIdx = -1;
+      a.classList.remove('dragging', 'drag-over');
+    });
 
     const iconBox = document.createElement('span');
     iconBox.className = 'tile-icon';
@@ -617,6 +673,17 @@ function renderShortcuts() {
     title.className = 'tile-title';
     title.textContent = item.title;
 
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'tile-edit';
+    edit.textContent = '✎';
+    edit.title = `Изменить ${item.title}`;
+    edit.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openEditModal(idx, item);
+    });
+
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'tile-del';
@@ -629,7 +696,7 @@ function renderShortcuts() {
       saveUi({ ntpShortcuts: next });
     });
 
-    a.append(iconBox, title, del);
+    a.append(iconBox, title, edit, del);
     box.append(a);
   });
 
@@ -651,14 +718,28 @@ function renderShortcuts() {
 }
 
 function openAddModal() {
+  editingTileIdx = -1;
+  $('sc-modal-title').textContent = 'Добавить сайт';
+  $('sc-submit').textContent = 'Добавить';
   $('sc-title').value = '';
   $('sc-url').value = '';
   $('sc-modal').hidden = false;
   $('sc-title').focus();
 }
 
+function openEditModal(idx, item) {
+  editingTileIdx = idx;
+  $('sc-modal-title').textContent = 'Изменить сайт';
+  $('sc-submit').textContent = 'Сохранить';
+  $('sc-title').value = item.title || '';
+  $('sc-url').value = item.url || '';
+  $('sc-modal').hidden = false;
+  $('sc-title').focus();
+}
+
 function closeAddModal() {
   $('sc-modal').hidden = true;
+  editingTileIdx = -1;
 }
 
 $('sc-cancel').addEventListener('click', closeAddModal);
@@ -673,8 +754,11 @@ $('sc-form').addEventListener('submit', async (e) => {
     return;
   }
   const title = $('sc-title').value.trim() || new URL(url).hostname.replace(/^www\./, '');
-  const list = getShortcuts();
-  if (list.length < MAX_SHORTCUTS) {
+  const list = [...getShortcuts()];
+  if (editingTileIdx >= 0 && editingTileIdx < list.length) {
+    list[editingTileIdx] = { title, url };
+    await saveUi({ ntpShortcuts: list });
+  } else if (list.length < MAX_SHORTCUTS) {
     await saveUi({ ntpShortcuts: [...list, { title, url }] });
   }
   closeAddModal();
@@ -723,6 +807,7 @@ $('opt-shortcuts').addEventListener('change', (e) => saveUi({ ntpShowShortcuts: 
 $('opt-clock-sec').addEventListener('change', (e) => saveUi({ ntpClockSeconds: e.target.checked }));
 $('opt-glass').addEventListener('change', (e) => saveUi({ ntpGlass: e.target.checked }));
 $('opt-theme-search').addEventListener('change', (e) => saveUi({ ntpThemeSearch: e.target.checked }));
+$('opt-force-dark').addEventListener('change', (e) => setBrowser({ force_dark: e.target.checked }));
 
 for (const b of $('opt-clock-fmt').querySelectorAll('button')) {
   b.addEventListener('click', () => saveUi({ ntpClockFormat: b.dataset.value }));
@@ -897,7 +982,11 @@ $('cfg-export').addEventListener('click', () => {
     avero_backup: 1,
     version: averoVersion,
     exported_at: new Date().toISOString(),
-    appearance: { mode: browserSettings.mode, accent: browserSettings.accent },
+    appearance: {
+      mode: browserSettings.mode,
+      accent: browserSettings.accent,
+      force_dark: Boolean(browserSettings.force_dark),
+    },
     ui: uiState,
     fonts: fontState,
     economy: economy || undefined,
@@ -909,6 +998,7 @@ $('cfg-export').addEventListener('click', () => {
       block_privacy_sandbox: privacy.block_privacy_sandbox,
       doh_enabled: privacy.doh_enabled,
       do_not_track: privacy.do_not_track,
+      clear_on_exit: privacy.clear_on_exit,
     } : undefined,
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -936,6 +1026,7 @@ $('cfg-import').addEventListener('change', async (e) => {
       await setBrowser({
         mode: data.appearance.mode || BROWSER_DEFAULTS.mode,
         accent: data.appearance.accent || BROWSER_DEFAULTS.accent,
+        force_dark: Boolean(data.appearance.force_dark),
       });
     }
     if (data.ui && typeof data.ui === 'object') {

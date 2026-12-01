@@ -13,9 +13,15 @@ class Profile;
 
 namespace content {
 class NavigationThrottleRegistry;
+class WebContents;
 }
 
 namespace avero {
+
+// Custom command IDs handled directly by AppMenuModel.
+inline constexpr int kCommandTogglePiP = 59001;
+inline constexpr int kCommandScreenshotVisible = 59002;
+inline constexpr int kCommandScreenshotFull = 59003;
 
 // Applies one-time Avero defaults (DuckDuckGo, privacy, pinned extension,
 // economy) and theme color scheme for the given profile.
@@ -24,6 +30,14 @@ void InitProfile(Profile* profile);
 // Registers the Avero engine-level URL tracking parameter stripper throttle
 // on primary main-frame HTTP/HTTPS navigations.
 void MaybeAddTrackingThrottle(content::NavigationThrottleRegistry& registry);
+
+// Toggles Picture-in-Picture on the active video in `web_contents` and shows
+// an on-page notification banner while PiP is active.
+void TogglePictureInPicture(content::WebContents* web_contents);
+
+// Captures a PNG screenshot of the visible area or the entire page and saves
+// it into the user's Downloads folder with a toast notification.
+void CaptureScreenshot(content::WebContents* web_contents, bool full_page);
 
 // Handles a native WebUI settings IPC call (get, set, ui, bg-image, fonts,
 // economy, privacy, restart) and returns a JSON string.

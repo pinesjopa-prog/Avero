@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/base64.h"
 #include "base/byte_size.h"
 #include "base/containers/span.h"
 #include "base/files/file_path.h"
@@ -20,12 +21,17 @@
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/path_service.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
+#include "base/strings/string_view_util.h"
+#include "base/strings/stringprintf.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/task/thread_pool.h"
+#include "base/time/time.h"
 #include "base/values.h"
 #include "build/build_config.h"
 #include "chrome/browser/avero/avero_startup.h"
@@ -33,6 +39,7 @@
 #include "chrome/browser/lifetime/application_lifetime.h"
 #include "chrome/browser/profiles/profile.h"
 #if BUILDFLAG(IS_WIN)
+#include <shlobj.h>
 #include <windows.h>
 
 #include "chrome/browser/profiles/profile_manager.h"
@@ -42,10 +49,13 @@
 #include "chrome/browser/themes/theme_service_factory.h"
 #include "components/prefs/pref_service.h"
 #include "content/public/browser/browser_thread.h"
+#include "content/public/browser/devtools_agent_host.h"
+#include "content/public/browser/devtools_agent_host_client.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/navigation_throttle.h"
 #include "content/public/browser/navigation_throttle_registry.h"
 #include "content/public/browser/page_navigator.h"
+#include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
 #include "mojo/public/cpp/bindings/remote.h"
 #include "mojo/public/cpp/system/data_pipe.h"
@@ -67,6 +77,7 @@ namespace {
 constexpr int kPrivacyDefaultsVersion = 4;
 constexpr char kPrivacyMarker[] = "Avero Privacy Defaults";
 constexpr char kStripTrackingMarker[] = "Avero Strip Tracking";
+constexpr char kStrippedTotalMarker[] = "Avero Stripped Total";
 
 constexpr char kHttpsOnlyPref[] = "https_only_mode_enabled";
 constexpr char kCookieControlsPref[] = "profile.cookie_controls_mode";
@@ -76,11 +87,14 @@ constexpr char kDnsOverHttpsModePref[] = "dns_over_https.mode";
 constexpr char kPsTopicsPref[] = "privacy_sandbox.m1.topics_enabled";
 constexpr char kPsFledgePref[] = "privacy_sandbox.m1.fledge_enabled";
 constexpr char kPsAdMeasPref[] = "privacy_sandbox.m1.ad_measurement_enabled";
+constexpr char kClearOnExitPref[] = "browser.clear_data.clear_on_exit";
 
 // Fast in-memory flags for engine-level URL tracking stripper & search theming.
 std::atomic<bool> g_strip_tracking_urls{true};
 std::atomic<int> g_stripped_urls_count{0};
+std::atomic<int> g_stripped_urls_total{0};
 std::atomic<bool> g_theme_search{true};
+base::FilePath* g_primary_profile_dir = nullptr;
 
 // Tracking query parameters stripped at the engine level before network I/O.
 constexpr auto kTrackingParams = std::to_array<std::string_view>({
@@ -256,6 +270,11 @@ class AveroTrackingThrottle : public content::NavigationThrottle {
       GURL cleaned;
       if (StripTrackingParams(target, &cleaned)) {
         g_stripped_urls_count.fetch_add(1, std::memory_order_relaxed);
+        const int total =
+            g_stripped_urls_total.fetch_add(1, std::memory_order_relaxed) + 1;
+        if (g_primary_profile_dir) {
+          WriteMarker(*g_primary_profile_dir, kStrippedTotalMarker, total);
+        }
         target = std::move(cleaned);
         changed = true;
       }
@@ -426,6 +445,10 @@ base::DictValue ReadPrivacyDict(Profile* profile) {
       (global && global->FindPreference(kDnsOverHttpsModePref))
           ? global->GetString(kDnsOverHttpsModePref) != "off"
           : true;
+  const bool clear_on_exit =
+      (prefs && prefs->FindPreference(kClearOnExitPref))
+          ? !prefs->GetList(kClearOnExitPref).empty()
+          : false;
 
   base::DictValue d;
   d.Set("strip_tracking",
@@ -436,8 +459,11 @@ base::DictValue ReadPrivacyDict(Profile* profile) {
   d.Set("block_privacy_sandbox", block_privacy_sandbox);
   d.Set("doh_enabled", doh_enabled);
   d.Set("do_not_track", do_not_track);
+  d.Set("clear_on_exit", clear_on_exit);
   d.Set("stripped_count",
         g_stripped_urls_count.load(std::memory_order_relaxed));
+  d.Set("stripped_total",
+        g_stripped_urls_total.load(std::memory_order_relaxed));
   return d;
 }
 
@@ -477,6 +503,17 @@ base::DictValue UpdatePrivacyDict(Profile* profile, const std::string& json) {
   }
   if (std::optional<bool> v = in->FindBool("do_not_track")) {
     SetBoolPref(prefs, kDoNotTrackPref, *v);
+  }
+  if (std::optional<bool> v = in->FindBool("clear_on_exit")) {
+    if (prefs && prefs->FindPreference(kClearOnExitPref)) {
+      base::ListValue types;
+      if (*v) {
+        types.Append("browsing_history");
+        types.Append("cached_images_and_files");
+        types.Append("download_history");
+      }
+      prefs->SetList(kClearOnExitPref, std::move(types));
+    }
   }
   return ReadPrivacyDict(profile);
 }
@@ -1017,6 +1054,14 @@ void InitProfile(Profile* profile) {
     return;
   }
 
+  // Remember primary profile path and load cumulative tracking-strip stats.
+  if (!g_primary_profile_dir) {
+    g_primary_profile_dir = new base::FilePath(profile->GetPath());
+  }
+  g_stripped_urls_total.store(
+      ReadMarker(profile->GetPath(), kStrippedTotalMarker),
+      std::memory_order_relaxed);
+
   // Load persisted search-theming preference (default ON).
   {
     const base::DictValue ui = ReadUiDict(profile);
@@ -1093,6 +1138,220 @@ std::string HandleSettingsCall(Profile* profile,
     return "{\"ok\":true}";
   }
   return "{\"error\":\"not found\"}";
+}
+
+namespace {
+
+constexpr int32_t kAveroIsolatedWorldId = 9001;
+
+void ShowPageToast(base::WeakPtr<content::WebContents> wc,
+                   const std::string& message) {
+  if (!wc) {
+    return;
+  }
+  content::RenderFrameHost* rfh = wc->GetPrimaryMainFrame();
+  if (!rfh || !rfh->IsRenderFrameLive()) {
+    return;
+  }
+  const std::string msg_json = base::WriteJson(base::Value(message)).value_or("\"\"");
+  const std::string js = R"JS(
+    (function(msg) {
+      let el = document.getElementById('__avero_toast');
+      if (el) el.remove();
+      el = document.createElement('div');
+      el.id = '__avero_toast';
+      el.textContent = msg;
+      Object.assign(el.style, {
+        position: 'fixed', top: '18px', right: '20px', zIndex: '2147483647',
+        padding: '10px 16px', borderRadius: '12px',
+        background: 'rgba(24, 26, 36, 0.94)', color: '#eef0fa',
+        border: '1px solid rgba(122, 144, 255, 0.6)',
+        boxShadow: '0 8px 28px rgba(0,0,0,0.38)',
+        font: '500 13px/1.35 "Segoe UI", system-ui, sans-serif',
+        backdropFilter: 'blur(10px)', transition: 'opacity .25s ease'
+      });
+      document.documentElement.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 260); }, 2800);
+    })()JS" + msg_json + ");";
+  rfh->ExecuteJavaScriptInIsolatedWorld(base::UTF8ToUTF16(js),
+                                        base::NullCallback(),
+                                        kAveroIsolatedWorldId);
+}
+
+base::FilePath GetDownloadsDir() {
+#if BUILDFLAG(IS_WIN)
+  PWSTR path = nullptr;
+  if (SUCCEEDED(::SHGetKnownFolderPath(FOLDERID_Downloads, 0, nullptr, &path)) &&
+      path) {
+    base::FilePath result(path);
+    ::CoTaskMemFree(path);
+    return result;
+  }
+#endif
+  base::FilePath fallback;
+  base::PathService::Get(base::DIR_TEMP, &fallback);
+  return fallback;
+}
+
+bool WritePngFileOnPool(const base::FilePath& path, std::string bytes) {
+  base::CreateDirectory(path.DirName());
+  return base::WriteFile(path, bytes);
+}
+
+class AveroScreenshotClient : public content::DevToolsAgentHostClient {
+ public:
+  AveroScreenshotClient(content::WebContents* web_contents, bool full_page)
+      : wc_(web_contents->GetWeakPtr()),
+        host_(content::DevToolsAgentHost::GetOrCreateFor(web_contents)) {
+    host_->AttachClient(this);
+    base::DictValue params;
+    params.Set("format", "png");
+    params.Set("captureBeyondViewport", full_page);
+    base::DictValue msg;
+    msg.Set("id", 1);
+    msg.Set("method", "Page.captureScreenshot");
+    msg.Set("params", std::move(params));
+    const std::string json = base::WriteJson(msg).value_or("{}");
+    host_->DispatchProtocolMessage(this, base::as_byte_span(json));
+  }
+
+  ~AveroScreenshotClient() override = default;
+
+  void DispatchProtocolMessage(content::DevToolsAgentHost* agent_host,
+                               base::span<const uint8_t> message) override {
+    std::string_view sv = base::as_string_view(message);
+    std::optional<base::DictValue> dict =
+        base::JSONReader::ReadDict(sv, base::JSON_PARSE_RFC);
+    if (!dict || dict->FindInt("id").value_or(0) != 1) {
+      return;
+    }
+    std::string decoded;
+    if (const base::DictValue* res = dict->FindDict("result")) {
+      if (const std::string* b64 = res->FindString("data")) {
+        base::Base64Decode(*b64, &decoded);
+      }
+    }
+    FinishAndDelete(std::move(decoded));
+  }
+
+  void AgentHostClosed(content::DevToolsAgentHost* agent_host) override {
+    delete this;
+  }
+
+ private:
+  void FinishAndDelete(std::string png_bytes) {
+    host_->DetachClient(this);
+    if (!png_bytes.empty()) {
+      base::Time::Exploded ex;
+      base::Time::Now().LocalExplode(&ex);
+      const std::string fname = base::StringPrintf(
+          "Avero-Screenshot-%04d%02d%02d-%02d%02d%02d.png", ex.year, ex.month,
+          ex.day_of_month, ex.hour, ex.minute, ex.second);
+      const base::FilePath out_path = GetDownloadsDir().AppendASCII(fname);
+      base::ThreadPool::PostTaskAndReplyWithResult(
+          FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+          base::BindOnce(&WritePngFileOnPool, out_path, std::move(png_bytes)),
+          base::BindOnce(
+              [](base::WeakPtr<content::WebContents> wc, std::string name,
+                 bool ok) {
+                ShowPageToast(wc, ok ? ("Скриншот сохранён: Загрузки\\" + name)
+                                     : "Не удалось сохранить скриншот");
+              },
+              wc_, fname));
+    } else {
+      ShowPageToast(wc_, "Не удалось сделать скриншот этой страницы");
+    }
+    delete this;
+  }
+
+  base::WeakPtr<content::WebContents> wc_;
+  scoped_refptr<content::DevToolsAgentHost> host_;
+};
+
+}  // namespace
+
+void TogglePictureInPicture(content::WebContents* web_contents) {
+  if (!web_contents) {
+    return;
+  }
+  const std::u16string js(uR"JS(
+    (async function() {
+      const BANNER_ID = '__avero_pip_banner';
+      function hideBanner() {
+        const b = document.getElementById(BANNER_ID);
+        if (b) b.remove();
+      }
+      function showBanner() {
+        hideBanner();
+        const b = document.createElement('div');
+        b.id = BANNER_ID;
+        Object.assign(b.style, {
+          position: 'fixed', top: '16px', right: '20px', zIndex: '2147483647',
+          display: 'flex', alignItems: 'center', gap: '10px',
+          padding: '10px 14px', borderRadius: '14px',
+          background: 'rgba(24, 26, 36, 0.94)', color: '#eef0fa',
+          border: '1px solid rgba(122, 144, 255, 0.65)',
+          boxShadow: '0 8px 28px rgba(0,0,0,0.42)',
+          font: '500 13px/1.3 "Segoe UI", system-ui, sans-serif',
+          backdropFilter: 'blur(12px)'
+        });
+        const dot = document.createElement('span');
+        Object.assign(dot.style, {
+          width: '8px', height: '8px', borderRadius: '50%',
+          background: '#7a90ff', boxShadow: '0 0 8px #7a90ff', flex: 'none'
+        });
+        const txt = document.createElement('span');
+        txt.textContent = 'Включён режим PiP · Видео поверх всех окон';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = 'Вернуть';
+        Object.assign(btn.style, {
+          border: '0', borderRadius: '8px', padding: '5px 10px',
+          background: '#7a90ff', color: '#141620', fontWeight: '600',
+          fontSize: '12px', cursor: 'pointer'
+        });
+        btn.onclick = () => { if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {}); };
+        b.append(dot, txt, btn);
+        document.documentElement.appendChild(b);
+      }
+
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture().catch(() => {});
+        hideBanner();
+        return;
+      }
+
+      const videos = Array.from(document.querySelectorAll('video'))
+        .filter((v) => v.readyState >= 1 && v.videoWidth > 0 && v.videoHeight > 0);
+      if (!videos.length) return;
+      videos.sort((a, b) => {
+        const ap = !a.paused ? 1 : 0, bp = !b.paused ? 1 : 0;
+        if (ap !== bp) return bp - ap;
+        return (b.clientWidth * b.clientHeight) - (a.clientWidth * a.clientHeight);
+      });
+      const v = videos[0];
+      v.removeAttribute('disablePictureInPicture');
+      v.disablePictureInPicture = false;
+      v.addEventListener('leavepictureinpicture', hideBanner, { once: true });
+      await v.requestPictureInPicture();
+      showBanner();
+    })();
+  )JS");
+
+  // Run on primary main frame and any live subframes (for embedded players).
+  web_contents->ForEachRenderFrameHost([&js](content::RenderFrameHost* rfh) {
+    if (rfh && rfh->IsRenderFrameLive()) {
+      rfh->ExecuteJavaScriptInIsolatedWorld(js, base::NullCallback(),
+                                            kAveroIsolatedWorldId);
+    }
+  });
+}
+
+void CaptureScreenshot(content::WebContents* web_contents, bool full_page) {
+  if (!web_contents) {
+    return;
+  }
+  new AveroScreenshotClient(web_contents, full_page);
 }
 
 mojo::PendingRemote<network::mojom::URLLoaderFactory>

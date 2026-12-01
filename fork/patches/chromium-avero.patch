@@ -114,11 +114,32 @@ index 565bd580ba..f80ee07aee 100644
    // TODO(crbug.com/379869738) Remove FromUnsafeValue.
    factories->emplace(
        extensions::kExtensionScheme,
+diff --git a/chrome/browser/ui/toolbar/BUILD.gn b/chrome/browser/ui/toolbar/BUILD.gn
+index 875dde1952..746514fd19 100644
+--- a/chrome/browser/ui/toolbar/BUILD.gn
++++ b/chrome/browser/ui/toolbar/BUILD.gn
+@@ -132,6 +132,7 @@ source_set("impl") {
+       "//chrome/browser:global_features",
+       "//chrome/browser/favicon",
+       "//chrome/browser/feedback",
++      "//chrome/browser/avero",
+       "//chrome/browser/feedback:feedback_impl",
+       "//chrome/browser/glic",
+       "//chrome/browser/glic/browser_ui",
 diff --git a/chrome/browser/ui/toolbar/app_menu_model.cc b/chrome/browser/ui/toolbar/app_menu_model.cc
-index 49ef721d9e..26a1cb6821 100644
+index 49ef721d9e..32fa64e4c2 100644
 --- a/chrome/browser/ui/toolbar/app_menu_model.cc
 +++ b/chrome/browser/ui/toolbar/app_menu_model.cc
-@@ -969,17 +969,8 @@ void HelpMenuModel::Build(BrowserWindowInterface* browser) {
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/browser/ui/toolbar/app_menu_model.h"
+ 
++#include "chrome/browser/avero/avero_browser.h"
++
+ #include <algorithm>
+ #include <cmath>
+ #include <memory>
+@@ -969,17 +971,8 @@ void HelpMenuModel::Build(BrowserWindowInterface* browser) {
                                            : kReleaseAlertOldIcon);
    }
  #endif  // BUILDFLAG(GOOGLE_CHROME_BRANDING)
@@ -138,9 +159,47 @@ index 49ef721d9e..26a1cb6821 100644
  #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
    if (chrome::CanShowFeedback(browser->GetProfile())) {
      AddItemWithStringIdAndVectorIcon(
-@@ -2192,20 +2183,23 @@ void AppMenuModel::Build() {
+@@ -1281,6 +1274,18 @@ bool AppMenuModel::DoesCommandIdDismissMenu(int command_id) const {
+ }
+ 
+ void AppMenuModel::ExecuteCommand(int command_id, int event_flags) {
++  if (command_id == avero::kCommandTogglePiP) {
++    avero::TogglePictureInPicture(
++        browser_->tab_strip_model()->GetActiveWebContents());
++    return;
++  }
++  if (command_id == avero::kCommandScreenshotVisible ||
++      command_id == avero::kCommandScreenshotFull) {
++    avero::CaptureScreenshot(
++        browser_->tab_strip_model()->GetActiveWebContents(),
++        command_id == avero::kCommandScreenshotFull);
++    return;
++  }
+   GlobalError* error =
+       GlobalErrorServiceFactory::GetForProfile(browser_->GetProfile())
+           ->GetGlobalErrorByMenuItemCommandID(command_id);
+@@ -2053,6 +2058,11 @@ bool AppMenuModel::IsCommandIdChecked(int command_id) const {
+ }
+ 
+ bool AppMenuModel::IsCommandIdEnabled(int command_id) const {
++  if (command_id == avero::kCommandTogglePiP ||
++      command_id == avero::kCommandScreenshotVisible ||
++      command_id == avero::kCommandScreenshotFull) {
++    return browser_->tab_strip_model()->GetActiveWebContents() != nullptr;
++  }
+   GlobalError* error =
+       GlobalErrorServiceFactory::GetForProfile(browser_->GetProfile())
+           ->GetGlobalErrorByMenuItemCommandID(command_id);
+@@ -2191,21 +2201,30 @@ void AppMenuModel::Build() {
+ 
    AddSeparator(ui::NORMAL_SEPARATOR);
  
++  // Avero: Picture-in-Picture (always on top) and built-in Page Screenshots.
++  AddItem(avero::kCommandTogglePiP, u"Картинка в картинке (PiP)");
++  AddItem(avero::kCommandScreenshotVisible, u"Скриншот видимой области");
++  AddItem(avero::kCommandScreenshotFull, u"Скриншот всей страницы");
++  AddSeparator(ui::NORMAL_SEPARATOR);
++
  #if !BUILDFLAG(IS_CHROMEOS)
 -  sub_menus_.push_back(std::make_unique<ProfileSubMenuModel>(
 -      this, browser()->GetProfile(),
@@ -220,7 +279,7 @@ index 867d0cee38..8149009f0b 100644
      "//chrome/browser/contextual_tasks:ui",
      "//chrome/browser/glic",
 diff --git a/chrome/browser/ui/webui/chrome_web_ui_configs.cc b/chrome/browser/ui/webui/chrome_web_ui_configs.cc
-index 105d9e9726..07b2d03074 100644
+index 105d9e9726..5df3b282ab 100644
 --- a/chrome/browser/ui/webui/chrome_web_ui_configs.cc
 +++ b/chrome/browser/ui/webui/chrome_web_ui_configs.cc
 @@ -74,7 +74,9 @@
@@ -246,6 +305,15 @@ index 105d9e9726..07b2d03074 100644
    map.AddWebUIConfig(std::make_unique<CustomizeChromeUIConfig>());
  #endif  // BUILDFLAG(ENABLE_WEBUI_NTP)
  
+@@ -396,7 +400,7 @@ void RegisterChromeWebUIConfigs() {
+ #if BUILDFLAG(ENABLE_WEBUI_NTP)
+   map.AddWebUIConfig(std::make_unique<NewTabFooterUIConfig>());
+ #endif  // BUILDFLAG(ENABLE_WEBUI_NTP)
+-  map.AddWebUIConfig(std::make_unique<NewTabUIConfig>());
++  map.AddWebUIConfig(avero::CreateIncognitoNewTabUIConfig());
+   map.AddWebUIConfig(std::make_unique<OmniboxEverywhereUIConfig>());
+   map.AddWebUIConfig(std::make_unique<OmniboxPopupUIConfig>());
+   map.AddWebUIConfig(std::make_unique<OrganizerPanelUIConfig>());
 diff --git a/chrome/common/chrome_constants.cc b/chrome/common/chrome_constants.cc
 index 1a6b899b4b..a090c86627 100644
 --- a/chrome/common/chrome_constants.cc
