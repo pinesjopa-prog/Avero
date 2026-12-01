@@ -14,7 +14,6 @@
 #include "base/task/thread_pool.h"
 #include "base/values.h"
 #include "chrome/browser/avero/avero_browser.h"
-#include "chrome/browser/avero/avero_startup.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/common/webui_url_constants.h"
 #include "content/public/browser/web_ui.h"
@@ -39,7 +38,6 @@ constexpr auto kAllowedFiles = std::to_array<std::string_view>({
     "backgrounds.js",
     "palette.js",
     "icon.png",
-    "token.js",
 });
 
 std::string NormalizeAssetPath(std::string_view raw_path, bool is_incognito) {
@@ -78,12 +76,6 @@ void HandleAssetRequest(bool is_incognito,
                         const std::string& path,
                         content::WebUIDataSource::GotDataCallback callback) {
   const std::string norm = NormalizeAssetPath(path, is_incognito);
-  if (norm == "token.js") {
-    std::string js = "const AVERO_TOKEN = '" + GetSettingsToken() + "';\n";
-    std::move(callback).Run(
-        base::MakeRefCounted<base::RefCountedString>(std::move(js)));
-    return;
-  }
 
   base::FilePath exe_dir;
   base::PathService::Get(base::DIR_EXE, &exe_dir);
@@ -146,10 +138,10 @@ class AveroNewTabUI : public content::WebUIController {
         "style-src 'self' 'unsafe-inline';");
     source->OverrideContentSecurityPolicy(
         network::mojom::CSPDirectiveName::ImgSrc,
-        "img-src 'self' data: blob: https: http:;");
+        "img-src 'self' data: blob: chrome://favicon2;");
     source->OverrideContentSecurityPolicy(
         network::mojom::CSPDirectiveName::ConnectSrc,
-        "connect-src 'self' avero: https://api.github.com;");
+        "connect-src 'self' https://api.github.com;");
     source->OverrideContentSecurityPolicy(
         network::mojom::CSPDirectiveName::FormAction,
         "form-action https: http:;");

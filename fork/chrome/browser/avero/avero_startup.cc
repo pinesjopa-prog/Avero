@@ -16,7 +16,6 @@
 #include "base/logging.h"
 #include "base/no_destructor.h"
 #include "base/path_service.h"
-#include "base/rand_util.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -51,7 +50,6 @@ struct State {
   base::DictValue launch_palette;
   std::string ddg_theme_query;
   bool launch_dark = false;
-  std::string token;
 };
 
 State& GetState() {
@@ -343,13 +341,6 @@ void ApplyStartupSwitches(base::CommandLine* command_line) {
   State& st = GetState();
   st.profile_root = ResolveProfileRoot(command_line);
 
-  // Generate a fresh 256-bit launch token in memory for the native Avero WebUI.
-  {
-    std::array<uint8_t, 32> bytes = {};
-    base::RandBytes(bytes);
-    st.token = base::ToLowerASCII(base::HexEncode(bytes));
-  }
-
   // Clean up legacy Avero Extension folder from profile if present.
   if (!st.profile_root.empty()) {
     const base::FilePath legacy_ext =
@@ -432,10 +423,6 @@ void ApplyStartupSwitches(base::CommandLine* command_line) {
     command_line->RemoveSwitch("load-extension");
     command_line->AppendSwitchNative("load-extension", ext_list);
   }
-}
-
-const std::string& GetSettingsToken() {
-  return GetState().token;
 }
 
 bool IsLaunchDark() {

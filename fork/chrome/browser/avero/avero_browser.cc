@@ -13,14 +13,12 @@
 #include <vector>
 
 #include "base/base64.h"
-#include "base/byte_size.h"
 #include "base/containers/span.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/functional/bind.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
-#include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/path_service.h"
@@ -56,15 +54,8 @@
 #include "content/public/browser/navigation_throttle_registry.h"
 #include "content/public/browser/page_navigator.h"
 #include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/site_instance.h"
 #include "content/public/browser/web_contents.h"
-#include "mojo/public/cpp/bindings/remote.h"
-#include "mojo/public/cpp/system/data_pipe.h"
-#include "net/http/http_response_headers.h"
-#include "net/http/http_status_code.h"
-#include "services/network/public/cpp/resource_request.h"
-#include "services/network/public/cpp/self_deleting_url_loader_factory.h"
-#include "services/network/public/mojom/url_loader.mojom.h"
-#include "services/network/public/mojom/url_response_head.mojom.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/base/window_open_disposition.h"
 #include "url/gurl.h"
@@ -212,14 +203,10 @@ bool StripTrackingParams(const GURL& url, GURL* out) {
 }
 
 void OpenCleanedUrl(base::WeakPtr<content::WebContents> web_contents,
-                    const GURL& cleaned_url,
-                    const content::Referrer& referrer) {
+                    content::OpenURLParams params) {
   if (!web_contents) {
     return;
   }
-  content::OpenURLParams params(cleaned_url, referrer,
-                                WindowOpenDisposition::kCurrentTab,
-                                ui::PAGE_TRANSITION_CLIENT_REDIRECT, false);
   web_contents->OpenURL(params, /*navigation_handle_callback=*/{});
 }
 
@@ -259,7 +246,16 @@ class AveroTrackingThrottle : public content::NavigationThrottle {
       : content::NavigationThrottle(registry) {}
   ~AveroTrackingThrottle() override = default;
 
-  ThrottleCheckResult WillStartRequest() override {
+  ThrottleCheckResult WillStartRequest() override { return CheckAndRewrite(); }
+
+  ThrottleCheckResult WillRedirectRequest() override {
+    return CheckAndRewrite();
+  }
+
+  const char* GetNameForLogging() override { return "AveroTrackingThrottle"; }
+
+ private:
+  ThrottleCheckResult CheckAndRewrite() {
     content::NavigationHandle* handle = navigation_handle();
     if (!handle || !handle->IsInPrimaryMainFrame() || handle->IsPost()) {
       return PROCEED;
@@ -290,16 +286,32 @@ class AveroTrackingThrottle : public content::NavigationThrottle {
       return PROCEED;
     }
     if (content::WebContents* wc = handle->GetWebContents()) {
+      // Preserve full initiator context (initiator_origin, frame/process token,
+      // source_site_instance, is_renderer_initiated) so rewriting tracking
+      // parameters NEVER downgrades cross-site navigations to browser-initiated
+      // (prevents SameSite=Strict / Sec-Fetch-Site: none CSRF bypass).
+      const bool renderer_initiated = handle->IsRendererInitiated();
+      const ui::PageTransition transition =
+          renderer_initiated ? handle->GetPageTransition()
+                             : ui::PAGE_TRANSITION_CLIENT_REDIRECT;
+      content::OpenURLParams params(
+          target, content::Referrer(handle->GetReferrer()),
+          WindowOpenDisposition::kCurrentTab, transition, renderer_initiated);
+      params.initiator_origin = handle->GetInitiatorOrigin();
+      params.initiator_frame_token = handle->GetInitiatorFrameToken();
+      if (params.initiator_frame_token.has_value()) {
+        params.initiator_process_id =
+            handle->GetInitiatorProcessId().GetUnsafeValue();
+      }
+      params.source_site_instance = handle->GetStartingSiteInstance();
+
       content::GetUIThreadTaskRunner({})->PostTask(
           FROM_HERE,
-          base::BindOnce(&OpenCleanedUrl, wc->GetWeakPtr(), target,
-                         content::Referrer(handle->GetReferrer())));
+          base::BindOnce(&OpenCleanedUrl, wc->GetWeakPtr(), std::move(params)));
       return CANCEL_AND_IGNORE;
     }
     return PROCEED;
   }
-
-  const char* GetNameForLogging() override { return "AveroTrackingThrottle"; }
 };
 
 void SetBoolPref(PrefService* prefs, const char* path, bool value) {
@@ -842,194 +854,6 @@ std::string FullStateJson(Profile* profile, base::DictValue appearance) {
   return base::WriteJson(appearance).value_or("{}");
 }
 
-bool TokenMatches(const net::HttpRequestHeaders& headers) {
-  const std::string& expected = GetSettingsToken();
-  std::optional<std::string> got = headers.GetHeader("X-Avero-Token");
-  if (expected.empty() || !got || got->size() != expected.size()) {
-    return false;
-  }
-  unsigned char diff = 0;
-  for (size_t i = 0; i < expected.size(); ++i) {
-    diff |= static_cast<unsigned char>((*got)[i] ^ expected[i]);
-  }
-  return diff == 0;
-}
-
-std::string ExtractPostBody(const network::ResourceRequest& request) {
-  std::string body;
-  if (!request.request_body || !request.request_body->elements()) {
-    return body;
-  }
-  for (const network::DataElement& el : *request.request_body->elements()) {
-    if (el.type() == network::DataElement::Tag::kBytes) {
-      const auto& bytes = el.As<network::DataElementBytes>();
-      const auto view = bytes.AsStringPiece();
-      body.append(view.data(), view.size());
-    }
-  }
-  return body;
-}
-
-void SendResponse(
-    mojo::PendingRemote<network::mojom::URLLoaderClient> client_remote,
-    int status_code,
-    const std::string& body,
-    const std::string& origin,
-    const char* mime = "application/json") {
-  mojo::Remote<network::mojom::URLLoaderClient> client(
-      std::move(client_remote));
-  auto head = network::mojom::URLResponseHead::New();
-  head->mime_type = mime;
-  head->content_length = static_cast<int64_t>(body.size());
-
-  std::string raw = "HTTP/1.1 " + base::NumberToString(status_code) +
-                    (status_code < 300 ? " OK\r\n" : " Error\r\n");
-  raw += std::string("Content-Type: ") + mime + "\r\n";
-  raw += "Cache-Control: no-store\r\n";
-  if (!origin.empty()) {
-    raw += "Access-Control-Allow-Origin: " + origin + "\r\n";
-    raw += "Access-Control-Allow-Methods: POST\r\n";
-    raw += "Access-Control-Allow-Headers: Content-Type, X-Avero-Token\r\n";
-    raw += "Access-Control-Max-Age: 600\r\n";
-  }
-  raw += "\r\n";
-  head->headers = base::MakeRefCounted<net::HttpResponseHeaders>(
-      net::HttpUtil::AssembleRawHeaders(raw));
-
-  mojo::ScopedDataPipeProducerHandle producer;
-  mojo::ScopedDataPipeConsumerHandle consumer;
-  MojoCreateDataPipeOptions opts = {};
-  opts.struct_size = sizeof(opts);
-  opts.flags = MOJO_CREATE_DATA_PIPE_FLAG_NONE;
-  opts.element_num_bytes = 1;
-  opts.capacity_num_bytes = std::max<uint32_t>(
-      4096, static_cast<uint32_t>(body.size() + 64));
-  if (mojo::CreateDataPipe(&opts, producer, consumer) != MOJO_RESULT_OK) {
-    client->OnComplete(network::URLLoaderCompletionStatus(net::ERR_FAILED));
-    return;
-  }
-
-  if (!body.empty()) {
-    size_t actually_written = 0;
-    producer->WriteData(base::as_byte_span(body), MOJO_WRITE_DATA_FLAG_ALL_OR_NONE,
-                        actually_written);
-  }
-  producer.reset();
-
-  client->OnReceiveResponse(std::move(head), std::move(consumer), std::nullopt);
-  network::URLLoaderCompletionStatus status(net::OK);
-  status.encoded_data_length = base::ByteSize(body.size());
-  status.decoded_body_length = base::ByteSize(body.size());
-  client->OnComplete(status);
-}
-
-class AveroSettingsURLLoaderFactory
-    : public network::SelfDeletingURLLoaderFactory {
- public:
-  static mojo::PendingRemote<network::mojom::URLLoaderFactory> Create(
-      Profile* profile) {
-    mojo::PendingRemote<network::mojom::URLLoaderFactory> pending_remote;
-    base::MakeSelfDeleting<AveroSettingsURLLoaderFactory>(
-        profile, pending_remote.InitWithNewPipeAndPassReceiver());
-    return pending_remote;
-  }
-
-  AveroSettingsURLLoaderFactory(
-      Profile* profile,
-      mojo::PendingReceiver<network::mojom::URLLoaderFactory> factory_receiver,
-      base::SelfDeletingPassKey key)
-      : network::SelfDeletingURLLoaderFactory(std::move(factory_receiver), key),
-        profile_(profile) {}
-
- private:
-  ~AveroSettingsURLLoaderFactory() override = default;
-
-  void CreateLoaderAndStart(
-      mojo::PendingReceiver<network::mojom::URLLoader> loader,
-      int32_t request_id,
-      uint32_t options,
-      const network::ResourceRequest& request,
-      mojo::PendingRemote<network::mojom::URLLoaderClient> client,
-      const net::MutableNetworkTrafficAnnotationTag& traffic_annotation)
-      override {
-    std::string origin = "chrome://new-tab-page";
-    if (request.request_initiator.has_value()) {
-      const std::string init = request.request_initiator->Serialize();
-      if (init == "chrome://new-tab-page" ||
-          init == "chrome://new-tab-page-third-party") {
-        origin = init;
-      }
-    }
-    if (request.method == "OPTIONS") {
-      SendResponse(std::move(client), net::HTTP_NO_CONTENT, "", origin,
-                   "text/plain");
-      return;
-    }
-    if (request.method != "POST" || !TokenMatches(request.headers)) {
-      SendResponse(std::move(client), net::HTTP_FORBIDDEN,
-                   "{\"error\":\"forbidden\"}", "");
-      return;
-    }
-
-    const std::string url = request.url.spec();
-    if (url == "avero://settings/get") {
-      SendResponse(std::move(client), net::HTTP_OK,
-                   FullStateJson(profile_, GetAppearanceStateDict()), origin);
-      return;
-    }
-    if (url == "avero://settings/set") {
-      base::DictValue appearance =
-          UpdateAppearanceSettings(ExtractPostBody(request));
-      SendResponse(std::move(client), net::HTTP_OK,
-                   FullStateJson(profile_, std::move(appearance)), origin);
-      return;
-    }
-    if (url == "avero://settings/ui") {
-      base::DictValue ui = UpdateUiDict(profile_, ExtractPostBody(request));
-      SendResponse(std::move(client), net::HTTP_OK,
-                   base::WriteJson(ui).value_or("{}"), origin);
-      return;
-    }
-    if (url == "avero://settings/bg-image") {
-      base::DictValue bg = HandleBgImage(profile_, ExtractPostBody(request));
-      SendResponse(std::move(client), net::HTTP_OK,
-                   base::WriteJson(bg).value_or("{}"), origin);
-      return;
-    }
-    if (url == "avero://settings/fonts") {
-      base::DictValue fonts =
-          UpdateFontsDict(profile_, ExtractPostBody(request));
-      SendResponse(std::move(client), net::HTTP_OK,
-                   base::WriteJson(fonts).value_or("{}"), origin);
-      return;
-    }
-    if (url == "avero://settings/economy") {
-      base::DictValue eco =
-          UpdateEconomyDict(profile_, ExtractPostBody(request));
-      SendResponse(std::move(client), net::HTTP_OK,
-                   base::WriteJson(eco).value_or("{}"), origin);
-      return;
-    }
-    if (url == "avero://settings/privacy") {
-      base::DictValue priv =
-          UpdatePrivacyDict(profile_, ExtractPostBody(request));
-      SendResponse(std::move(client), net::HTTP_OK,
-                   base::WriteJson(priv).value_or("{}"), origin);
-      return;
-    }
-    if (url == "avero://settings/restart") {
-      SendResponse(std::move(client), net::HTTP_OK, "{\"ok\":true}", origin);
-      content::GetUIThreadTaskRunner({})->PostTask(
-          FROM_HERE, base::BindOnce(&chrome::AttemptRestart));
-      return;
-    }
-    SendResponse(std::move(client), net::HTTP_NOT_FOUND,
-                 "{\"error\":\"not found\"}", origin);
-  }
-
-  raw_ptr<Profile> profile_;
-};
-
 }  // namespace
 
 void MaybeAddTrackingThrottle(content::NavigationThrottleRegistry& registry) {
@@ -1043,9 +867,9 @@ void MaybeAddTrackingThrottle(content::NavigationThrottleRegistry& registry) {
   if (!handle.IsInPrimaryMainFrame() || !url.SchemeIsHTTPOrHTTPS()) {
     return;
   }
-  if (!url.has_query() && !(theme && IsDuckDuckGoSearchHost(url.host()))) {
-    return;
-  }
+  // Register unconditionally on primary main-frame HTTP/HTTPS navigations so
+  // WillRedirectRequest() can also strip tracking parameters added by 3xx
+  // server redirects.
   registry.AddThrottle(std::make_unique<AveroTrackingThrottle>(registry));
 }
 
@@ -1352,11 +1176,6 @@ void CaptureScreenshot(content::WebContents* web_contents, bool full_page) {
     return;
   }
   new AveroScreenshotClient(web_contents, full_page);
-}
-
-mojo::PendingRemote<network::mojom::URLLoaderFactory>
-CreateSettingsURLLoaderFactory(Profile* profile) {
-  return AveroSettingsURLLoaderFactory::Create(profile);
 }
 
 }  // namespace avero

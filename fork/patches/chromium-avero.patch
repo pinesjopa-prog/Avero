@@ -73,20 +73,19 @@ index 9aa6f338c7..a6ccfe54cf 100644
  #if BUILDFLAG(IS_WIN)
    // Verify that the profile is not on a network share and if so prepare to show
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 565bd580ba..f80ee07aee 100644
+index 565bd580ba..adb9b0fe50 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -4,6 +4,9 @@
+@@ -4,6 +4,8 @@
  
  #include "chrome/browser/chrome_content_browser_client.h"
  
 +#include "chrome/browser/avero/avero_browser.h"
-+#include "chrome/browser/avero/avero_startup.h"
 +
  #include <algorithm>
  #include <iterator>
  #include <map>
-@@ -5782,6 +5785,7 @@ void ChromeContentBrowserClient::RemovePresentationObserver(
+@@ -5782,6 +5784,7 @@ void ChromeContentBrowserClient::RemovePresentationObserver(
  
  void ChromeContentBrowserClient::CreateThrottlesForNavigation(
      content::NavigationThrottleRegistry& registry) {
@@ -94,26 +93,6 @@ index 565bd580ba..f80ee07aee 100644
    CreateAndAddChromeThrottlesForNavigation(registry);
  }
  
-@@ -6868,6 +6872,19 @@ void ChromeContentBrowserClient::
-     return;
-   }
- 
-+  // Avero settings API (avero://settings/*) — only exposed to the built-in
-+  // native Avero New Tab WebUI origins (in addition to X-Avero-Token verification).
-+  if (request_initiator_origin.has_value() &&
-+      request_initiator_origin->scheme() == content::kChromeUIScheme &&
-+      (request_initiator_origin->host() == chrome::kChromeUINewTabPageHost ||
-+       request_initiator_origin->host() ==
-+           chrome::kChromeUINewTabPageThirdPartyHost)) {
-+    factories->emplace(
-+        "avero",
-+        avero::CreateSettingsURLLoaderFactory(
-+            Profile::FromBrowserContext(browser_context)));
-+  }
-+
-   // TODO(crbug.com/379869738) Remove FromUnsafeValue.
-   factories->emplace(
-       extensions::kExtensionScheme,
 diff --git a/chrome/browser/ui/toolbar/BUILD.gn b/chrome/browser/ui/toolbar/BUILD.gn
 index 875dde1952..746514fd19 100644
 --- a/chrome/browser/ui/toolbar/BUILD.gn
@@ -342,22 +321,6 @@ index 1a6b899b4b..a090c86627 100644
  #elif BUILDFLAG(IS_MAC)
  const base::FilePath::CharType kBrowserProcessExecutablePath[] =
      FPL(PRODUCT_FULLNAME_STRING ".app/Contents/MacOS/" PRODUCT_FULLNAME_STRING);
-diff --git a/chrome/common/chrome_content_client.cc b/chrome/common/chrome_content_client.cc
-index 601ff3ce61..e5a46bfa98 100644
---- a/chrome/common/chrome_content_client.cc
-+++ b/chrome/common/chrome_content_client.cc
-@@ -288,6 +288,11 @@ void ChromeContentClient::AddAdditionalSchemes(Schemes* schemes) {
-       chrome::kChromeExperimentalSiteTokenProviderScheme);
-   schemes->cors_enabled_schemes.push_back(
-       chrome::kChromeExperimentalSiteTokenProviderScheme);
-+
-+  // Avero settings API scheme (avero://settings/*).
-+  schemes->standard_schemes.push_back("avero");
-+  schemes->secure_schemes.push_back("avero");
-+  schemes->cors_enabled_schemes.push_back("avero");
- }
- 
- std::u16string ChromeContentClient::GetLocalizedString(int message_id) {
 diff --git a/chrome/install_static/chromium_install_modes.h b/chrome/install_static/chromium_install_modes.h
 index a6d969df56..914e0f4b44 100644
 --- a/chrome/install_static/chromium_install_modes.h

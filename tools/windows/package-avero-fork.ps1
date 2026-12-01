@@ -74,26 +74,64 @@ if (-not $SkipBuild) {
   }
 }
 
-# 4. Блокировщик uBlock Origin Lite
+# 4. Блокировщик uBlock Origin Lite (обновляем перед каждой сборкой, с fallback на кэш)
 $ubol = "$Repo\third_party\ubol"
-if (-not (Test-Path "$ubol\manifest.json")) {
-  Write-Host "==> Скачиваю uBlock Origin Lite" -ForegroundColor Cyan
-  python "$Repo\tools\fetch_ubol.py" $ubol
-  if ($LASTEXITCODE -ne 0) { throw "Не удалось скачать uBlock Origin Lite" }
+Write-Host "==> Обновляю uBlock Origin Lite" -ForegroundColor Cyan
+$ubolTmp = "$Repo\third_party\ubol_new"
+if (Test-Path $ubolTmp) { Remove-Item -Recurse -Force $ubolTmp }
+python "$Repo\tools\fetch_ubol.py" $ubolTmp
+if ($LASTEXITCODE -eq 0 -and (Test-Path "$ubolTmp\manifest.json")) {
+  if (Test-Path $ubol) { Remove-Item -Recurse -Force $ubol }
+  Move-Item -Force $ubolTmp $ubol
+} elseif (Test-Path "$ubol\manifest.json") {
+  Write-Warning "Не удалось обновить uBlock Origin Lite — использую существующую копию"
+  if (Test-Path $ubolTmp) { Remove-Item -Recurse -Force $ubolTmp }
+} else {
+  throw "Не удалось скачать uBlock Origin Lite"
 }
 
-# 5. Упаковка готового браузера
+# 5. Упаковка готового браузера (строгий белый список runtime-файлов без утилит сборки)
 Write-Host "==> Упаковываю Avero в $Dest" -ForegroundColor Cyan
 if (Test-Path $Dest) { Remove-Item -Recurse -Force $Dest }
 New-Item -ItemType Directory -Force -Path $Dest | Out-Null
 
-# Копируем только нужные для запуска браузера файлы (без утилит сборки и .pak.info).
-$skipExePattern = '^(llvm-tblgen|clang-tblgen|flatc|protoc|mksnapshot|brotli|cppgen_plugin|.*_generator|.*_test|.*_unittests|.*_fuzzer|transport_security_state_generator|top_domain_generator|make_top_domain_list_variables|character_data_generator|bytecode_builtins_list_generator|v8_context_snapshot_generator|torque|gen-regexp-special-case|gn|ninja|siso)\.exe$'
-Get-ChildItem $Out -File |
-  Where-Object {
-    $_.Extension -in ".exe", ".dll", ".pak", ".bin", ".dat", ".manifest", ".json" -and
-    $_.Name -notmatch $skipExePattern
-  } |
+$allowExact = @(
+  "chrome.exe",
+  "chrome.dll",
+  "chrome_elf.dll",
+  "chrome_proxy.exe",
+  "chrome_pwa_launcher.exe",
+  "chrome_wer.dll",
+  "d3dcompiler_47.dll",
+  "dxcompiler.dll",
+  "dxil.dll",
+  "elevation_service.exe",
+  "eventlog_provider.dll",
+  "icudtl.dat",
+  "libEGL.dll",
+  "libGLESv2.dll",
+  "notification_helper.exe",
+  "resources.pak",
+  "chrome_100_percent.pak",
+  "chrome_200_percent.pak",
+  "v8_context_snapshot.bin",
+  "snapshot_blob.bin",
+  "vk_swiftshader.dll",
+  "vk_swiftshader_icd.json",
+  "vulkan-1.dll",
+  "msvcp140.dll",
+  "msvcp140_atomic_wait.dll",
+  "vccorlib140.dll",
+  "vcruntime140.dll",
+  "vcruntime140_1.dll"
+)
+foreach ($name in $allowExact) {
+  $srcFile = Join-Path $Out $name
+  if (Test-Path $srcFile) { Copy-Item -Force $srcFile $Dest }
+}
+# Версионный .manifest Chromium (например, 158.0.8127.89.manifest)
+Get-ChildItem $Out -File -Filter "*.manifest" |
+  Where-Object { $_.Name -match '^\d+\.\d+\.\d+\.\d+\.manifest$' } |
   Copy-Item -Destination $Dest
 
 foreach ($dir in @("locales", "MEIPreload", "PrivacySandboxAttestationsPreloaded")) {

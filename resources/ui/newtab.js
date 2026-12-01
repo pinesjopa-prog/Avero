@@ -1,6 +1,6 @@
 'use strict';
 // Нативная новая вкладка Avero (WebUI, без расширений).
-// Все настройки хранятся в профиле браузера через C++ API avero://settings/*.
+// Все настройки хранятся в профиле браузера через нативный C++ IPC (chrome.send).
 const $ = (id) => document.getElementById(id);
 
 const BROWSER_DEFAULTS = { mode: 'system', accent: '#5b6cff', force_dark: false };
@@ -335,7 +335,7 @@ function applyAllUi() {
   renderShortcuts();
 }
 
-// ---------- Тема и цвет окна (C++ avero://settings) ----------
+// ---------- Тема и цвет окна (нативный C++ IPC) ----------
 async function setBrowser(patch) {
   try {
     const { mode, accent, force_dark } = { ...browserSettings, ...patch };
@@ -440,7 +440,7 @@ for (const b of $('mode').querySelectorAll('button')) {
   b.addEventListener('click', () => setBrowser({ mode: b.dataset.value }));
 }
 
-// ---------- Шрифт страниц (нативно через C++ avero://settings/fonts) ----------
+// ---------- Шрифт страниц (нативно через C++ IPC) ----------
 let fontsPopulated = false;
 function renderFonts(fState) {
   if (!fState) return;
@@ -484,7 +484,7 @@ $('font-size').addEventListener('change', async (e) => {
   }
 });
 
-// ---------- Экономия (avero://settings/economy) ----------
+// ---------- Экономия (нативно через C++ IPC) ----------
 function renderEconomy() {
   $('economy').hidden = !economy;
   if (!economy) return;
@@ -540,7 +540,7 @@ $('eco-add').addEventListener('submit', (e) => {
   $('eco-site').value = '';
 });
 
-// ---------- Приватность (avero://settings/privacy) ----------
+// ---------- Приватность (нативно через C++ IPC) ----------
 function renderPrivacy() {
   if (!privacy) return;
   $('priv-strip').checked = Boolean(privacy.strip_tracking);
@@ -659,12 +659,17 @@ function renderShortcuts() {
     iconBox.className = 'tile-icon';
     const letter = (item.title || '?').trim().charAt(0).toUpperCase() || '?';
     try {
-      const origin = new URL(item.url).origin;
-      const img = document.createElement('img');
-      img.alt = '';
-      img.src = `${origin}/favicon.ico`;
-      img.onerror = () => { iconBox.textContent = letter; };
-      iconBox.append(img);
+      const safeUrl = normalizeUrl(item.url);
+      if (safeUrl) {
+        // Локальная иконка из БД Chromium без сетевых запросов к сторонним сайтам.
+        const img = document.createElement('img');
+        img.alt = '';
+        img.src = `chrome://favicon2/?size=32&scaleFactor=1x&pageUrl=${encodeURIComponent(safeUrl)}&allowGoogleServerFallback=0`;
+        img.onerror = () => { iconBox.textContent = letter; };
+        iconBox.append(img);
+      } else {
+        iconBox.textContent = letter;
+      }
     } catch {
       iconBox.textContent = letter;
     }
@@ -1031,8 +1036,21 @@ $('cfg-import').addEventListener('change', async (e) => {
     }
     if (data.ui && typeof data.ui === 'object') {
       const cleanUi = {};
-      for (const k of [...Object.keys(UI_DEFAULTS), 'ntpShortcuts']) {
+      for (const k of Object.keys(UI_DEFAULTS)) {
         if (k in data.ui) cleanUi[k] = data.ui[k];
+      }
+      if (Array.isArray(data.ui.ntpShortcuts)) {
+        const safeShortcuts = [];
+        for (const item of data.ui.ntpShortcuts) {
+          if (safeShortcuts.length >= MAX_SHORTCUTS) break;
+          if (!item || typeof item !== 'object' || typeof item.url !== 'string') continue;
+          const url = normalizeUrl(item.url);
+          if (!url) continue;
+          const rawTitle = typeof item.title === 'string' ? item.title.trim().slice(0, 32) : '';
+          const title = rawTitle || new URL(url).hostname.replace(/^www\./, '');
+          safeShortcuts.push({ title, url });
+        }
+        cleanUi.ntpShortcuts = safeShortcuts;
       }
       await saveUi(cleanUi);
     }
