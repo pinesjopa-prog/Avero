@@ -291,7 +291,8 @@ void SaveSettingsAndTheme(const base::FilePath& root,
 }
 
 void ApplyPrivacyAndEconomySwitches(base::CommandLine* command_line) {
-  command_line->AppendSwitch("disable-component-update");
+  // Keep Chromium Component Updater enabled so CRLSet (revoked certificates),
+  // Certificate Transparency logs, and Widevine CDM stay up to date.
   command_line->AppendSwitch("disable-breakpad");
   command_line->AppendSwitch("disable-domain-reliability");
   command_line->AppendSwitch("no-pings");
@@ -310,7 +311,6 @@ void ApplyPrivacyAndEconomySwitches(base::CommandLine* command_line) {
       "OptimizationHints,OptimizationGuideModelDownloading,"
       "OptimizationHintsFetching,MediaRouter,DialMediaRouteProvider,"
       "InterestFeedContentSuggestions,Translate,"
-      "CertificateTransparencyComponentUpdater,"
       "AutofillServerCommunication,PrivacySandboxSettings4,"
       "BrowsingTopics,Fledge,AttributionReportingCrossAppWeb,"
       "NetworkTimeServiceQuerying,NtpFooter";
