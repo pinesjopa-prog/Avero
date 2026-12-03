@@ -1,6 +1,7 @@
 :root {
   --bg: #14161f;
   --surface: #1d202e;
+  --surface-hover: #262a3d;
   --text: #e8eaf5;
   --muted: #98a0bc;
   --accent: #8a9cff;
@@ -10,18 +11,26 @@
 html, body { margin: 0; height: 100%; overflow-x: hidden; }
 body {
   display: grid; place-items: center; position: relative;
-  background: radial-gradient(circle at 50% 0%, #1c2033 0%, var(--bg) 68%);
+  background: radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--accent) 12%, var(--bg)) 0%, var(--bg) 68%);
   color: var(--text);
   font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
 }
+button, input { font-family: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
 #inc-vec {
   position: fixed; inset: 0; width: 100%; height: 100%;
-  pointer-events: none; z-index: 0; opacity: 0.28;
+  pointer-events: none; z-index: 0;
+  transition: opacity .2s ease;
 }
 main {
   position: relative; z-index: 1;
   width: min(680px, 92vw); text-align: center;
   padding: 24px 0;
+}
+#inc-clock {
+  font-size: 56px; font-weight: 300; letter-spacing: -1px;
+  line-height: 1.05; margin-bottom: 18px;
 }
 .shield {
   width: 68px; height: 68px; margin: 0 auto 18px;
@@ -45,7 +54,7 @@ h1 { margin: 0 0 10px; font-size: 26px; font-weight: 600; letter-spacing: -0.3px
 }
 #inc-search input[name="q"]:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 .cards {
   display: grid; grid-template-columns: 1fr 1fr; gap: 14px;
@@ -59,3 +68,100 @@ h1 { margin: 0 0 10px; font-size: 26px; font-weight: 600; letter-spacing: -0.3px
 }
 .card h2 { margin: 0 0 10px; font-size: 13.5px; font-weight: 600; color: var(--accent); }
 .card ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.65; }
+
+/* Кнопка и панель «Интерфейс» для Инкогнито */
+#inc-ui-btn {
+  position: fixed; right: 20px; bottom: 20px; z-index: 10;
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 36px; padding: 0 14px; border-radius: 18px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  font: 13px/1 inherit; font-weight: 500; cursor: pointer;
+  box-shadow: 0 2px 12px rgb(0 0 0 / .28);
+  transition: transform .12s ease, border-color .15s ease;
+}
+#inc-ui-btn:hover { border-color: var(--accent); transform: translateY(-1px); }
+
+#inc-ui-panel {
+  position: fixed; right: 20px; bottom: 66px; z-index: 20;
+  width: min(352px, calc(100vw - 32px));
+  max-height: calc(100vh - 92px);
+  display: flex; flex-direction: column;
+  border-radius: 16px; overflow: hidden;
+  background: var(--bg); color: var(--text); border: 1px solid var(--border);
+  box-shadow: 0 14px 40px rgb(0 0 0 / .45);
+  font-size: 13px; text-align: left;
+}
+.ui-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 13px 16px 10px; border-bottom: 1px solid var(--border);
+}
+.ui-head-title { display: flex; align-items: center; gap: 8px; }
+.ui-head h2 { margin: 0; font-size: 14.5px; font-weight: 600; }
+.icon-btn {
+  border: 0; background: none; color: var(--muted); cursor: pointer;
+  font-size: 19px; line-height: 1; padding: 2px 7px; border-radius: 6px;
+}
+.icon-btn:hover { background: var(--surface); color: var(--text); }
+.ui-body {
+  flex: 1; overflow-x: hidden; overflow-y: auto; padding: 4px 16px 12px;
+  scrollbar-width: thin;
+}
+.ui-group { padding: 10px 0; border-top: 1px solid var(--border); }
+.ui-body .ui-group:first-child { border-top: 0; padding-top: 6px; }
+.ui-title { font-size: 11.5px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
+.ui-sub { font-size: 11.5px; color: var(--muted); margin: 10px 0 6px; }
+
+.swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.swatches button {
+  aspect-ratio: 1; width: 100%; border-radius: 50%; border: 1px solid var(--border);
+  cursor: pointer; padding: 0;
+}
+.swatches button[aria-checked="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.vec-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.vec-card {
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+  padding: 8px 6px 7px; border-radius: 10px;
+  background: var(--surface); border: 1px solid var(--border);
+  cursor: pointer; color: var(--text); font-size: 11.5px;
+}
+.vec-card:hover { background: var(--surface-hover); }
+.vec-card[aria-checked="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  font-weight: 600;
+}
+.vec-card svg { width: 34px; height: 24px; color: var(--accent); opacity: .9; }
+
+.segmented { display: flex; background: var(--surface); border-radius: 8px; padding: 3px; gap: 3px; }
+.segmented button {
+  flex: 1; border: 0; background: transparent; border-radius: 6px;
+  padding: 6px 4px; font-size: 12px; cursor: pointer; color: var(--text);
+}
+.segmented button:hover { background: var(--surface-hover); }
+.segmented button[aria-checked="true"] {
+  background: var(--bg); box-shadow: 0 1px 2px rgb(0 0 0 / .24); font-weight: 600;
+}
+
+.ui-switch {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 5px 0; cursor: pointer;
+}
+.ui-switch input[type=checkbox] {
+  width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer;
+}
+.ui-slider { display: flex; flex-direction: column; gap: 5px; }
+.ui-slider span { display: flex; justify-content: space-between; font-size: 12.5px; }
+.ui-slider em { font-style: normal; color: var(--muted); }
+.ui-slider input[type=range] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+
+.ui-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 16px; border-top: 1px solid var(--border);
+}
+.ui-link {
+  border: 0; background: none; color: var(--muted); padding: 0;
+  font: inherit; font-size: 12px; cursor: pointer; text-decoration: underline;
+}
+.ui-link:hover { color: var(--text); }
+#inc-status { color: var(--muted); font-size: 11.5px; }

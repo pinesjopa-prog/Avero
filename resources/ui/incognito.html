@@ -9,15 +9,18 @@
   <canvas id="inc-vec" aria-hidden="true"></canvas>
 
   <main>
-    <div class="shield" aria-hidden="true">
-      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-        <path d="M9 12l2 2 4-4"></path>
-      </svg>
-    </div>
+    <div id="inc-clock" hidden></div>
 
-    <h1>Режим инкогнито Avero</h1>
-    <p class="lead">Ваша активность в этом окне не сохраняется на устройстве, а встроенная защита движка продолжает вырезать трекинг-метки и блокировать рекламу.</p>
+    <div id="inc-hero">
+      <div class="shield" aria-hidden="true">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          <path d="M9 12l2 2 4-4"></path>
+        </svg>
+      </div>
+      <h1>Режим инкогнито Avero</h1>
+      <p class="lead">Ваша активность в этом окне не сохраняется на устройстве, а встроенная защита движка продолжает вырезать трекинг-метки и блокировать рекламу.</p>
+    </div>
 
     <form id="inc-search" action="https://duckduckgo.com/" method="get">
       <input name="q" placeholder="Приватный поиск DuckDuckGo" autocomplete="off" autofocus aria-label="Поиск">
@@ -25,10 +28,10 @@
       <input type="hidden" name="k7" value="14161f">
       <input type="hidden" name="kj" value="1e2130">
       <input type="hidden" name="k8" value="e6e8f2">
-      <input type="hidden" name="k9" value="8a9cff">
+      <input type="hidden" id="inc-ddg-accent" name="k9" value="8a9cff">
     </form>
 
-    <div class="cards">
+    <div id="inc-cards" class="cards">
       <section class="card">
         <h2>Avero не сохраняет</h2>
         <ul>
@@ -48,6 +51,76 @@
     </div>
   </main>
 
+  <!-- Кнопка настройки интерфейса Инкогнито -->
+  <button id="inc-ui-btn" type="button" aria-haspopup="dialog" aria-expanded="false" title="Настройка интерфейса Инкогнито">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line>
+      <line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line>
+      <line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line>
+      <line x1="17" y1="16" x2="23" y2="16"></line>
+    </svg>
+    <span>Интерфейс</span>
+  </button>
+
+  <!-- Панель настройки интерфейса Инкогнито -->
+  <aside id="inc-ui-panel" role="dialog" aria-label="Интерфейс Инкогнито" hidden>
+    <div class="ui-head">
+      <div class="ui-head-title">
+        <img src="icon.png" alt="" width="18" height="18">
+        <h2>Инкогнито</h2>
+      </div>
+      <button id="inc-ui-close" type="button" class="icon-btn" aria-label="Закрыть">×</button>
+    </div>
+
+    <div class="ui-body">
+      <div class="ui-group">
+        <div class="ui-title">Акцентный цвет</div>
+        <div class="swatches" id="inc-accent" role="radiogroup" aria-label="Акцент Инкогнито"></div>
+      </div>
+
+      <div class="ui-group">
+        <div class="ui-title">Векторный узор</div>
+        <div class="vec-grid" id="inc-pattern" role="radiogroup" aria-label="Векторный узор"></div>
+        <div id="inc-vec-opts">
+          <label class="ui-slider" style="margin-top:10px">
+            <span>Прозрачность <em id="inc-op-val">30%</em></span>
+            <input type="range" id="inc-op" min="10" max="100" step="5">
+          </label>
+          <div class="ui-sub">Плотность</div>
+          <div class="segmented" id="inc-density" role="radiogroup" aria-label="Плотность узора">
+            <button type="button" data-value="1" role="radio">Редкий</button>
+            <button type="button" data-value="2" role="radio">Средний</button>
+            <button type="button" data-value="3" role="radio">Плотный</button>
+          </div>
+          <label class="ui-switch" style="margin-top:8px">
+            <span>Плавная анимация</span>
+            <input type="checkbox" id="inc-anim">
+          </label>
+          <label class="ui-switch">
+            <span>Реакция на курсор</span>
+            <input type="checkbox" id="inc-inter">
+          </label>
+        </div>
+      </div>
+
+      <div class="ui-group">
+        <div class="ui-title">Элементы страницы</div>
+        <label class="ui-switch"><span>Часы</span><input type="checkbox" id="inc-opt-clock"></label>
+        <label class="ui-switch"><span>Щит и описание</span><input type="checkbox" id="inc-opt-hero"></label>
+        <label class="ui-switch"><span>Строка поиска</span><input type="checkbox" id="inc-opt-search"></label>
+        <label class="ui-switch"><span>Карточки подсказок</span><input type="checkbox" id="inc-opt-cards"></label>
+      </div>
+    </div>
+
+    <div class="ui-foot">
+      <button id="inc-reset" type="button" class="ui-link">Сбросить</button>
+      <span id="inc-status" aria-live="polite"></span>
+    </div>
+  </aside>
+
+  <script src="palette.js"></script>
+  <script src="vectors.js"></script>
   <script src="incognito.js"></script>
 </body>
 </html>

@@ -883,8 +883,7 @@ $('ui-reset').addEventListener('click', async () => {
   status('Все настройки сброшены');
 });
 
-// ---------- Автообновление (GitHub Releases) ----------
-const REPO_RELEASES_API = 'https://api.github.com/repos/pinesjopa-prog/Avero/releases/latest';
+// ---------- Автообновление (нативно через C++ SimpleURLLoader) ----------
 const UPD_CACHE_KEY = 'averoUpdateCheck';
 const UPD_DISMISS_KEY = 'averoUpdateDismissed';
 const UPD_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -923,23 +922,19 @@ async function checkForUpdates(manual) {
     box.textContent = 'Проверяю обновления…';
   }
   try {
-    const r = await fetch(REPO_RELEASES_API, {
-      headers: { Accept: 'application/vnd.github+json' },
-      cache: 'no-store',
-    });
-    if (!r.ok) {
-      if (manual) box.textContent = r.status === 404
-        ? 'Репозиторий пока приватный или релиз недоступен'
-        : `Ошибка проверки (HTTP ${r.status})`;
+    const res = await callBrowser('check-update');
+    if (!res || !res.ok) {
+      const code = res && Number(res.status) || 0;
+      if (manual) {
+        if (code === 404) box.textContent = 'Репозиторий пока приватный или релиз недоступен';
+        else if (code === 403) box.textContent = 'Лимит запросов GitHub, попробуйте позже';
+        else if (code > 0) box.textContent = `Ошибка проверки (HTTP ${code})`;
+        else box.textContent = 'Нет подключения к GitHub';
+      }
       return;
     }
-    const rel = await r.json();
-    const latest = String(rel.tag_name || '').replace(/^v/i, '');
-    const exeAsset = Array.isArray(rel.assets)
-      ? rel.assets.find((a) => typeof a.name === 'string' && a.name.endsWith('.exe'))
-      : null;
-    const downloadUrl = (exeAsset && exeAsset.browser_download_url) || rel.html_url || '';
-    const safeUrl = normalizeUrl(downloadUrl);
+    const latest = String(res.tag_name || '').replace(/^v/i, '');
+    const safeUrl = normalizeUrl(res.download_url || res.html_url || '');
     try {
       localStorage.setItem(UPD_CACHE_KEY, JSON.stringify({ ts: Date.now(), latest, url: safeUrl }));
     } catch {}

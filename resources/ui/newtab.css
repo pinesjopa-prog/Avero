@@ -250,7 +250,7 @@ body.on-dark #ui-btn:hover { background: rgb(255 255 255 / .28); }
 }
 
 .ui-body {
-  flex: 1; overflow-y: auto; padding: 2px 16px 12px;
+  flex: 1; overflow-x: hidden; overflow-y: auto; padding: 2px 16px 12px;
   scrollbar-width: thin;
 }
 .ui-group { padding: 10px 0; border-top: 1px solid var(--border); }
@@ -269,10 +269,10 @@ body.on-dark #ui-btn:hover { background: rgb(255 255 255 / .28); }
   flex: none; margin-top: 2px; width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer;
 }
 .ui-switch-select {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  display: flex; flex-direction: column; align-items: stretch; gap: 6px;
   padding: 6px 0;
 }
-.ui-switch-select select { width: auto; flex: none; padding: 5px 7px; font-size: 12px; }
+.ui-switch-select select { width: 100%; padding: 6px 8px; font-size: 12.5px; }
 
 .ui-slider { display: flex; flex-direction: column; gap: 5px; margin-bottom: 8px; }
 .ui-slider:last-child { margin-bottom: 0; }

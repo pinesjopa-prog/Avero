@@ -2,6 +2,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -9,23 +10,56 @@
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/functional/bind.h"
+#include "base/json/json_reader.h"
+#include "base/json/json_writer.h"
 #include "base/memory/ref_counted_memory.h"
+#include "base/memory/weak_ptr.h"
 #include "base/path_service.h"
+#include "base/strings/string_util.h"
 #include "base/task/thread_pool.h"
+#include "base/time/time.h"
 #include "base/values.h"
 #include "chrome/browser/avero/avero_browser.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/common/webui_url_constants.h"
+#include "content/public/browser/storage_partition.h"
 #include "content/public/browser/web_ui.h"
 #include "content/public/browser/web_ui_controller.h"
 #include "content/public/browser/web_ui_data_source.h"
 #include "content/public/browser/web_ui_message_handler.h"
 #include "content/public/common/url_constants.h"
+#include "net/http/http_response_headers.h"
+#include "net/traffic_annotation/network_traffic_annotation.h"
+#include "services/network/public/cpp/resource_request.h"
+#include "services/network/public/cpp/shared_url_loader_factory.h"
+#include "services/network/public/cpp/simple_url_loader.h"
 #include "services/network/public/mojom/content_security_policy.mojom.h"
+#include "services/network/public/mojom/fetch_api.mojom.h"
+#include "services/network/public/mojom/url_response_head.mojom.h"
+#include "url/gurl.h"
 
 namespace avero {
 
 namespace {
+
+constexpr char kReleasesApiUrl[] =
+    "https://api.github.com/repos/pinesjopa-prog/Avero/releases/latest";
+
+constexpr net::NetworkTrafficAnnotationTag kUpdateCheckAnnotation =
+    net::DefineNetworkTrafficAnnotation("avero_update_check", R"(
+      semantics {
+        sender: "Avero Update Checker"
+        description: "Checks GitHub Releases API for newer versions of Avero."
+        trigger: "User clicks 'Check for updates' or periodic 6-hour check on New Tab."
+        data: "None. No cookies or user identifiers are sent."
+        destination: OTHER
+        destination_other: "GitHub Releases API - api.github.com"
+      }
+      policy {
+        cookies_allowed: NO
+        setting: "Triggered from Avero New Tab Page."
+        policy_exception_justification: "Not applicable for independent fork."
+      })");
 
 constexpr auto kAllowedFiles = std::to_array<std::string_view>({
     "newtab.html",
@@ -99,6 +133,11 @@ class AveroMessageHandler : public content::WebUIMessageHandler {
                             base::Unretained(this)));
   }
 
+  void OnJavascriptDisallowed() override {
+    update_loader_.reset();
+    weak_factory_.InvalidateWeakPtrs();
+  }
+
  private:
   void HandleAveroCall(const base::ListValue& args) {
     if (args.size() < 2 || !args[0].is_string() || !args[1].is_string()) {
@@ -109,11 +148,97 @@ class AveroMessageHandler : public content::WebUIMessageHandler {
     const std::string& path = args[1].GetString();
     const std::string body =
         (args.size() >= 3 && args[2].is_string()) ? args[2].GetString() : "";
-    std::string result =
-        HandleSettingsCall(Profile::FromWebUI(web_ui()), path, body);
+
+    Profile* profile = Profile::FromWebUI(web_ui());
+    Profile* base_profile = profile ? profile->GetOriginalProfile() : nullptr;
+
+    if (path == "check-update") {
+      StartUpdateCheck(cb_id, base_profile);
+      return;
+    }
+
+    std::string result = HandleSettingsCall(base_profile, path, body);
     CallJavascriptFunction("window.__averoCallback", base::Value(cb_id),
                            base::Value(result));
   }
+
+  void StartUpdateCheck(const std::string& cb_id, Profile* profile) {
+    if (!profile) {
+      CallJavascriptFunction("window.__averoCallback", base::Value(cb_id),
+                             base::Value("{\"ok\":false,\"status\":0}"));
+      return;
+    }
+    auto req = std::make_unique<network::ResourceRequest>();
+    req->url = GURL(kReleasesApiUrl);
+    req->method = "GET";
+    req->credentials_mode = network::mojom::CredentialsMode::kOmit;
+    req->headers.SetHeader("Accept", "application/vnd.github+json");
+    req->headers.SetHeader("User-Agent", "Avero-Browser");
+
+    update_loader_ =
+        network::SimpleURLLoader::Create(std::move(req), kUpdateCheckAnnotation);
+    update_loader_->SetTimeoutDuration(base::Seconds(10));
+    update_loader_->SetAllowHttpErrorResults(true);
+
+    auto factory =
+        profile->GetDefaultStoragePartition()->GetURLLoaderFactoryForBrowserProcess();
+    update_loader_->DownloadToString(
+        factory.get(),
+        base::BindOnce(&AveroMessageHandler::OnUpdateCheckDone,
+                       weak_factory_.GetWeakPtr(), cb_id),
+        256 * 1024);
+  }
+
+  void OnUpdateCheckDone(const std::string& cb_id,
+                         std::optional<std::string> body) {
+    int status = 0;
+    if (update_loader_ && update_loader_->ResponseInfo() &&
+        update_loader_->ResponseInfo()->headers) {
+      status = update_loader_->ResponseInfo()->headers->response_code();
+    }
+    update_loader_.reset();
+
+    base::DictValue out;
+    out.Set("status", status);
+    out.Set("ok", false);
+
+    if (status == 200 && body.has_value()) {
+      if (std::optional<base::DictValue> rel =
+              base::JSONReader::ReadDict(*body, base::JSON_PARSE_RFC)) {
+        const std::string* tag = rel->FindString("tag_name");
+        const std::string* html_url = rel->FindString("html_url");
+        std::string download_url = html_url ? *html_url : "";
+        if (const base::ListValue* assets = rel->FindList("assets")) {
+          for (const base::Value& item : *assets) {
+            const base::DictValue* asset = item.GetIfDict();
+            if (!asset) {
+              continue;
+            }
+            const std::string* name = asset->FindString("name");
+            const std::string* url = asset->FindString("browser_download_url");
+            if (name && url &&
+                base::EndsWith(*name, ".exe",
+                               base::CompareCase::INSENSITIVE_ASCII)) {
+              download_url = *url;
+              break;
+            }
+          }
+        }
+        out.Set("ok", true);
+        out.Set("tag_name", tag ? *tag : "");
+        out.Set("html_url", html_url ? *html_url : "");
+        out.Set("download_url", download_url);
+      }
+    }
+
+    if (IsJavascriptAllowed()) {
+      CallJavascriptFunction("window.__averoCallback", base::Value(cb_id),
+                             base::Value(base::WriteJson(out).value_or("{}")));
+    }
+  }
+
+  std::unique_ptr<network::SimpleURLLoader> update_loader_;
+  base::WeakPtrFactory<AveroMessageHandler> weak_factory_{this};
 };
 
 class AveroNewTabUI : public content::WebUIController {
@@ -121,9 +246,7 @@ class AveroNewTabUI : public content::WebUIController {
   AveroNewTabUI(content::WebUI* web_ui, std::string host, bool is_incognito)
       : content::WebUIController(web_ui) {
     Profile* profile = Profile::FromWebUI(web_ui);
-    if (!is_incognito) {
-      web_ui->AddMessageHandler(std::make_unique<AveroMessageHandler>());
-    }
+    web_ui->AddMessageHandler(std::make_unique<AveroMessageHandler>());
     content::WebUIDataSource* source =
         content::WebUIDataSource::CreateAndAdd(profile, host);
 
@@ -140,8 +263,7 @@ class AveroNewTabUI : public content::WebUIController {
         network::mojom::CSPDirectiveName::ImgSrc,
         "img-src 'self' data: blob: chrome://favicon2;");
     source->OverrideContentSecurityPolicy(
-        network::mojom::CSPDirectiveName::ConnectSrc,
-        "connect-src 'self' https://api.github.com;");
+        network::mojom::CSPDirectiveName::ConnectSrc, "connect-src 'self';");
     source->OverrideContentSecurityPolicy(
         network::mojom::CSPDirectiveName::FormAction,
         "form-action https: http:;");
