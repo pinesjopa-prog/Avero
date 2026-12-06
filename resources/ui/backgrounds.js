@@ -25,5 +25,6 @@ const AVERO_ACCENTS = [
   { value: '#5f6368', title: 'Серый' },
 ];
 
-// Светлый ли фон (для цвета текста часов поверх картинки/градиента).
+// Тёмные и светлые готовые фоны (для контраста текста часов поверх фона).
 const AVERO_DARK_BACKGROUNDS = new Set(['night', 'violet', 'graphite']);
+const AVERO_LIGHT_BACKGROUNDS = new Set(['dawn', 'sea', 'forest', 'sunset', 'sand']);

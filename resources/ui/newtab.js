@@ -105,20 +105,53 @@ tick();
 setInterval(tick, 1000);
 
 // ---------- Фон, размытие и затемнение ----------
+let bgImageLumCache = { data: '', lum: 0.35 };
+
+function measureImageLuminance(dataUrl) {
+  if (!dataUrl || bgImageLumCache.data === dataUrl) return;
+  bgImageLumCache = { data: dataUrl, lum: 0.35 };
+  const img = new Image();
+  img.onload = () => {
+    try {
+      const c = document.createElement('canvas');
+      c.width = 24;
+      c.height = 24;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0, 24, 24);
+      const px = ctx.getImageData(0, 0, 24, 24).data;
+      let sum = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        sum += (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) / 255;
+      }
+      bgImageLumCache = { data: dataUrl, lum: sum / (px.length / 4) };
+      if ((uiState.ntpBackground ?? 'none') === 'image') applyBackground();
+    } catch {}
+  };
+  img.src = dataUrl;
+}
+
 function applyBackground() {
   const ntpBackground = uiState.ntpBackground ?? 'none';
-  const dim = Number(uiState.ntpBgDim ?? 0);
+  const dim = Math.max(0, Math.min(60, Number(uiState.ntpBgDim ?? 0)));
   const blur = Number(uiState.ntpBgBlur ?? 0);
 
   let css = '';
-  let dark = false;
+  let onDark = false;
+  let onLight = false;
   if (ntpBackground === 'image' && bgImageData) {
     css = `url("${bgImageData}")`;
-    dark = true;
+    measureImageLuminance(bgImageData);
+    const effLum = bgImageLumCache.lum * (1 - dim / 100);
+    if (effLum > 0.56) onLight = true;
+    else onDark = true;
   } else {
     const preset = AVERO_BACKGROUNDS.find((b) => b.id === ntpBackground);
     css = preset ? preset.css : '';
-    dark = AVERO_DARK_BACKGROUNDS.has(ntpBackground);
+    if (AVERO_DARK_BACKGROUNDS.has(ntpBackground) || dim >= 30) {
+      onDark = true;
+    } else if (AVERO_LIGHT_BACKGROUNDS.has(ntpBackground)) {
+      onLight = true;
+    }
   }
 
   const bgLayer = $('bg-layer');
@@ -126,8 +159,9 @@ function applyBackground() {
   bgLayer.style.backgroundColor = css && !bgLayer.style.backgroundImage ? css : '';
   bgLayer.style.filter = blur > 0 ? `blur(${blur}px)` : '';
 
-  $('bg-dim').style.opacity = String(Math.max(0, Math.min(60, dim)) / 100);
-  document.body.classList.toggle('on-dark', dark || dim >= 30);
+  $('bg-dim').style.opacity = String(dim / 100);
+  document.body.classList.toggle('on-dark', onDark);
+  document.body.classList.toggle('on-light', onLight);
   $('bg-clear-img').hidden = !bgImageData;
   if (vectorRenderer.opts.pattern !== 'none' && !vectorRenderer.opts.animate) {
     vectorRenderer.drawFrame(vectorRenderer.time);
@@ -557,13 +591,13 @@ function renderPrivacy() {
   const coreKeys = [
     'strip_tracking', 'https_only', 'doh_enabled',
     'block_third_party_cookies', 'webrtc_protect_ip',
-    'block_privacy_sandbox', 'do_not_track',
+    'block_privacy_sandbox',
   ];
   const score = coreKeys.filter((k) => Boolean(privacy[k])).length;
-  const level = score === 7 ? 'Максимальная' : score >= 5 ? 'Высокая' : 'Базовая';
-  $('priv-score').textContent = `Защита: ${level} (${score}/7)`;
-  $('priv-dot').classList.toggle('warn', score < 7);
-  $('priv-enable-all').hidden = score === 7;
+  const level = score === 6 ? 'Максимальная' : score >= 4 ? 'Высокая' : 'Базовая';
+  $('priv-score').textContent = `Защита: ${level} (${score}/6)`;
+  $('priv-dot').classList.toggle('warn', score < 6);
+  $('priv-enable-all').hidden = score === 6;
 }
 
 async function setPrivacy(patch) {
@@ -591,7 +625,6 @@ $('priv-enable-all').addEventListener('click', () => setPrivacy({
   block_third_party_cookies: true,
   webrtc_protect_ip: true,
   block_privacy_sandbox: true,
-  do_not_track: true,
 }));
 
 // ---------- Быстрые плитки сайтов ----------

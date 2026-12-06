@@ -149,6 +149,26 @@ body.on-dark .tile-add { color: rgb(255 255 255 / .82); }
 body.on-dark .tile-add .tile-icon { color: rgb(255 255 255 / .88); }
 body.on-dark .tile-del, body.on-dark .tile-edit { background: rgb(0 0 0 / .45); color: #fff; }
 
+/* Поверх светлого фона или светлой картинки (даже при тёмной теме окна) */
+body.on-light { color: #161822; }
+body.on-light #clock { color: #161822; }
+body.on-light #greeting, body.on-light #date { color: rgb(22 24 34 / .78); }
+body.on-light #clock, body.on-light #date, body.on-light #greeting { text-shadow: 0 1px 10px rgb(255 255 255 / .45); }
+body.on-light #search-form input {
+  background: rgb(255 255 255 / .76); border-color: rgb(22 24 34 / .18); color: #161822;
+  backdrop-filter: blur(12px);
+}
+body.on-light #search-form input::placeholder { color: rgb(22 24 34 / .55); }
+body.on-light .tile {
+  background: rgb(255 255 255 / .68); border-color: rgb(22 24 34 / .14); color: #161822;
+  backdrop-filter: blur(12px);
+}
+body.on-light .tile:hover { background: rgb(255 255 255 / .88); border-color: var(--accent); }
+body.on-light .tile-icon { background: rgb(22 24 34 / .08); color: #161822; }
+body.on-light .tile-add { color: rgb(22 24 34 / .7); }
+body.on-light .tile-add .tile-icon { color: rgb(22 24 34 / .72); }
+body.on-light .tile-del, body.on-light .tile-edit { background: rgb(255 255 255 / .85); color: #161822; }
+
 /* Плашка доступного обновления */
 #update-pill {
   position: fixed; top: 16px; right: 20px; z-index: 15;

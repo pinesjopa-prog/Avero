@@ -65,7 +65,7 @@ namespace avero {
 namespace {
 
 // ---- Privacy & Profile Defaults ----
-constexpr int kPrivacyDefaultsVersion = 4;
+constexpr int kPrivacyDefaultsVersion = 5;
 constexpr char kPrivacyMarker[] = "Avero Privacy Defaults";
 constexpr char kStripTrackingMarker[] = "Avero Strip Tracking";
 constexpr char kStrippedTotalMarker[] = "Avero Stripped Total";
@@ -371,9 +371,16 @@ void ApplyPrivacyDefaults(Profile* profile) {
   PrefService* prefs = profile->GetPrefs();
   PrefService* global = g_browser_process->local_state();
 
-  // Version 4: DoH automatic + Do Not Track header.
+  // Version 5: disable Do Not Track by default (adds fingerprint entropy
+  // without real protection; toggle remains available in Privacy tab).
+  SetBoolPref(prefs, kDoNotTrackPref, false);
+  if (applied >= 4) {
+    WriteMarker(dir, kPrivacyMarker, kPrivacyDefaultsVersion);
+    return;
+  }
+
+  // Version 4: DoH automatic.
   SetStringPref(global, kDnsOverHttpsModePref, "automatic");
-  SetBoolPref(prefs, kDoNotTrackPref, true);
   if (applied >= 3) {
     WriteMarker(dir, kPrivacyMarker, kPrivacyDefaultsVersion);
     return;
@@ -439,7 +446,7 @@ base::DictValue ReadPrivacyDict(Profile* profile) {
   const bool do_not_track =
       (prefs && prefs->FindPreference(kDoNotTrackPref))
           ? prefs->GetBoolean(kDoNotTrackPref)
-          : true;
+          : false;
   const bool topics =
       (prefs && prefs->FindPreference(kPsTopicsPref))
           ? prefs->GetBoolean(kPsTopicsPref)

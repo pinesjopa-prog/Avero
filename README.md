@@ -2,7 +2,7 @@
 
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-0078D6?style=flat-square)
 ![Engine](https://img.shields.io/badge/engine-Chromium%20158-5b6cff?style=flat-square)
-![Version](https://img.shields.io/badge/version-1.0.0-2ecc71?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.0.2-2ecc71?style=flat-square)
 ![License](https://img.shields.io/badge/license-BSD--3--Clause-lightgrey?style=flat-square)
 
 Минималистичный приватный браузер для Windows на собственном форке **Chromium 158** с поддержкой современных видеокодеков (**H.264**, **AAC**, **Widevine DRM**), единым нативным интерфейсом и встроенной защитой приватности на уровне движка.
@@ -42,17 +42,21 @@
 ### Приватность (на уровне движка)
 - **Встроенный блокировщик рекламы и трекеров:** [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home) (EasyList, EasyPrivacy, защита от вредоносных сайтов; обновляется при каждом релизе).
 - **C++ очистка трекинг-меток в URL (`AveroTrackingThrottle`):** вырезает 34 параметра (`utm_*`, `fbclid`, `gclid`, `yclid`, `ysclid`, `igshid`, `msclkid`, `ttclid` и др.) на уровне `NavigationThrottle` (включая редиректы) с сохранением контекста инициатора (`SameSite=Strict` / `Sec-Fetch-Site`).
-- **Вкладка «Защита»** с мини-дашбордом уровня защиты (`X/7`), накопительным счётчиком очищенных ссылок (за сессию и за всё время) и живыми переключателями без перезапуска:
+- **Вкладка «Защита»** с мини-дашбордом уровня защиты (`X/6`), накопительным счётчиком очищенных ссылок (за сессию и за всё время) и живыми переключателями без перезапуска:
   - очистка трекинг-меток в URL;
   - режим «Только HTTPS»;
   - зашифрованный DNS (**DoH**);
   - блокировка сторонних cookie;
   - защита локального IP в WebRTC;
   - блокировка рекламных API Privacy Sandbox (Topics, FLEDGE, Ad Measurement);
-  - заголовок `Do Not Track`;
+  - опциональный заголовок `Do Not Track` (по умолчанию выключен, чтобы не добавлять лишнюю метку в отпечаток);
   - автоочистка истории и кэша при закрытии браузера (с сохранением паролей и сессий).
 - **Без телеметрии и фонового мусора:** отключены отчёты о сбоях (`--disable-breakpad`), Domain Reliability, пинги ссылок (`--no-pings`), Optimization Hints, MediaRouter, предзагрузка и Privacy Sandbox. Компоненты безопасности и DRM (**CRLSet**, **Certificate Transparency**, **Widevine CDM**) обновляются штатно через Component Updater (подробнее в [SECURITY.md](SECURITY.md)).
 - **Поиск по умолчанию:** DuckDuckGo.
+
+### От чего Avero защищает и от чего нет
+- **Защищает от:** рекламы и сторонних трекеров (`uBlock Origin Lite`), трекинг-меток в ссылках (`utm_*`, `fbclid`, `yclid` и др.), утечки локального IP в WebRTC, незашифрованных DNS-запросов (DoH), сторонних cookie, рекламных API Privacy Sandbox и телеметрии Google.
+- **Не защищает от:** распознавания по аппаратному отпечатку устройства (Canvas, WebGL, Audio, GPU — Avero честно отдаёт стандартные значения Chromium без подделки и шума), а также не использует облачный Google Safe Browsing (подробнее в [SECURITY.md](SECURITY.md)).
 
 ### Экономия памяти и батареи
 - **Усыпление неактивных вкладок** с выбором агрессивности (*Реже* / *Оптимально* / *Чаще*) и списком сайтов-исключений (вкладки со звуком, видео или заполненной формой не засыпают).

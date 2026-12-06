@@ -106,9 +106,9 @@ class AveroVectorRenderer {
     if (this.opts.colorMode === 'white') return '#ffffff';
     const cs = getComputedStyle(document.body);
     if (this.opts.colorMode === 'text') {
-      return document.body.classList.contains('on-dark')
-        ? '#ffffff'
-        : (cs.getPropertyValue('--text').trim() || '#808090');
+      if (document.body.classList.contains('on-dark')) return '#ffffff';
+      if (document.body.classList.contains('on-light')) return '#161822';
+      return cs.getPropertyValue('--text').trim() || '#808090';
     }
     return cs.getPropertyValue('--accent').trim() || '#5b6cff';
   }
