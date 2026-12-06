@@ -11,9 +11,16 @@
   <canvas id="vector-layer" aria-hidden="true" hidden></canvas>
 
   <main>
-    <div id="greeting" hidden></div>
-    <div id="clock"></div>
-    <div id="date"></div>
+    <div id="clock-widget">
+      <div id="greeting" hidden></div>
+      <div id="clock"></div>
+      <div id="date"></div>
+    </div>
+    <div id="ip-badge" hidden title="Нажмите, чтобы скопировать IP">
+      <span class="ip-dot" aria-hidden="true"></span>
+      <span id="ip-text">IP: …</span>
+      <button type="button" id="ip-refresh" class="ip-refresh-btn" title="Обновить IP" aria-label="Обновить IP">↻</button>
+    </div>
     <form id="search-form" action="https://duckduckgo.com/" method="get">
       <input id="search-input" name="q" placeholder="Поиск DuckDuckGo" autocomplete="off" autofocus aria-label="Поиск">
     </form>
@@ -176,20 +183,61 @@
         </div>
 
         <div class="ui-group">
-          <div class="ui-title">Часы</div>
+          <div class="ui-title">Часы и дата</div>
           <div class="segmented" id="opt-clock-fmt" role="radiogroup" aria-label="Формат часов">
             <button type="button" data-value="24" role="radio">24 часа</button>
             <button type="button" data-value="12" role="radio">12 часов</button>
           </div>
-          <label class="ui-switch" style="margin-top:6px">
-            <span>Показывать секунды</span>
-            <input type="checkbox" id="opt-clock-sec">
-          </label>
+          <div class="ui-sub">Положение часов</div>
+          <div class="segmented" id="opt-clock-pos" role="radiogroup" aria-label="Положение часов">
+            <button type="button" data-value="center" role="radio">По центру</button>
+            <button type="button" data-value="top-left" role="radio">Слева</button>
+            <button type="button" data-value="top-right" role="radio">Справа</button>
+          </div>
+          <div class="ui-sub">Стиль часов</div>
+          <div class="segmented" id="opt-clock-style" role="radiogroup" aria-label="Стиль часов">
+            <button type="button" data-value="minimal" role="radio">Тонкий</button>
+            <button type="button" data-value="bold" role="radio">Жирный</button>
+            <button type="button" data-value="mono" role="radio">Моно</button>
+            <button type="button" data-value="glass" role="radio">Карточка</button>
+          </div>
           <div class="ui-sub">Размер часов</div>
           <div class="segmented" id="opt-clock-size" role="radiogroup" aria-label="Размер часов">
             <button type="button" data-value="sm" role="radio">Малый</button>
             <button type="button" data-value="md" role="radio">Средний</button>
             <button type="button" data-value="lg" role="radio">Крупный</button>
+          </div>
+          <label class="ui-switch" style="margin-top:6px">
+            <span>Показывать секунды</span>
+            <input type="checkbox" id="opt-clock-sec">
+          </label>
+          <label class="ui-switch">
+            <span>Мигающее двоеточие</span>
+            <input type="checkbox" id="opt-clock-blink">
+          </label>
+          <label class="ui-switch">
+            <span>Номер недели в дате</span>
+            <input type="checkbox" id="opt-clock-week">
+          </label>
+        </div>
+
+        <div class="ui-group">
+          <div class="ui-title">Строка IP-адреса</div>
+          <div id="ip-opts-hint" class="upd-status" style="margin-top:0">Включите отображение IP во вкладке «Защита»</div>
+          <div id="ip-opts" hidden>
+            <div class="ui-sub" style="margin-top:2px">Положение строки IP</div>
+            <div class="segmented" id="opt-ip-pos" role="radiogroup" aria-label="Положение IP">
+              <button type="button" data-value="bottom-left" role="radio">Низ</button>
+              <button type="button" data-value="top-left" role="radio">Лев. верх</button>
+              <button type="button" data-value="top-right" role="radio">Прав. верх</button>
+              <button type="button" data-value="under-clock" role="radio">Под часами</button>
+            </div>
+            <div class="ui-sub">Формат отображения</div>
+            <div class="segmented" id="opt-ip-format" role="radiogroup" aria-label="Формат IP">
+              <button type="button" data-value="full" role="radio">IP и страна</button>
+              <button type="button" data-value="ip" role="radio">Только IP</button>
+              <button type="button" data-value="masked" role="radio">Скрытый</button>
+            </div>
           </div>
         </div>
 
@@ -243,6 +291,10 @@
           <label class="ui-switch">
             <span>Зашифрованный DNS (DoH)<small>Скрывает DNS-запросы от провайдера и локальной сети</small></span>
             <input type="checkbox" id="priv-doh">
+          </label>
+          <label class="ui-switch">
+            <span>Показывать мой IP на новой вкладке<small>Отображает внешний IP и страну только на главном экране новой вкладки</small></span>
+            <input type="checkbox" id="priv-show-ip">
           </label>
         </div>
 
@@ -315,6 +367,10 @@
               <option value="2">От батареи</option>
             </select>
           </div>
+          <label class="ui-switch">
+            <span>Не закрывать окно при закрытии последней вкладки<small>Вместо закрытия браузера открывается главный экран</small></span>
+            <input type="checkbox" id="opt-keep-last-tab">
+          </label>
         </div>
 
         <div class="ui-group">

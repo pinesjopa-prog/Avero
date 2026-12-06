@@ -13,6 +13,14 @@ const UI_DEFAULTS = {
   ntpClockFormat: '24',
   ntpClockSeconds: false,
   ntpClockSize: 'md',
+  ntpClockPos: 'center',
+  ntpClockStyle: 'minimal',
+  ntpClockBlink: false,
+  ntpClockWeek: false,
+  ntpShowIp: false,
+  ntpIpPos: 'bottom-left',
+  ntpIpFormat: 'full',
+  ntpKeepLastTab: true,
   ntpTileSize: 'normal',
   ntpRadius: 'round',
   ntpGlass: true,
@@ -44,7 +52,8 @@ let averoVersion = '0.0.0';
 let fontState = { fontFamily: '', fontSize: 16 };
 let economy = null;
 let privacy = null;
-let clockPrefs = { format: '24', seconds: false };
+let clockPrefs = { format: '24', seconds: false, blink: false, week: false };
+let ipState = { loading: false, fetched: false, ok: false, ip: '', country: '', country_code: '' };
 const vectorRenderer = new AveroVectorRenderer($('vector-layer'));
 const syncChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('avero-ui') : null;
 
@@ -88,6 +97,14 @@ function getGreeting(h) {
   return 'Доброй ночи';
 }
 
+function getIsoWeek(d) {
+  const dt = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = dt.getUTCDay() || 7;
+  dt.setUTCDate(dt.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
+  return Math.ceil((((dt - yearStart) / 86400000) + 1) / 7);
+}
+
 function tick() {
   const d = new Date();
   $('greeting').textContent = getGreeting(d.getHours());
@@ -97,12 +114,103 @@ function tick() {
     hour12: clockPrefs.format === '12',
   };
   if (clockPrefs.seconds) opts.second = '2-digit';
-  $('clock').textContent = d.toLocaleTimeString('ru-RU', opts);
+  const timeStr = d.toLocaleTimeString('ru-RU', opts);
+  const clockEl = $('clock');
+  if (clockPrefs.blink) {
+    clockEl.replaceChildren();
+    const parts = timeStr.split(':');
+    parts.forEach((part, idx) => {
+      if (idx > 0) {
+        const sep = document.createElement('span');
+        sep.className = 'clk-sep';
+        sep.textContent = ':';
+        clockEl.append(sep);
+      }
+      clockEl.append(document.createTextNode(part));
+    });
+  } else {
+    clockEl.textContent = timeStr;
+  }
   const s = d.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
-  $('date').textContent = s.charAt(0).toUpperCase() + s.slice(1);
+  const baseDate = s.charAt(0).toUpperCase() + s.slice(1);
+  $('date').textContent = clockPrefs.week ? `${baseDate} · Нед. ${getIsoWeek(d)}` : baseDate;
 }
 tick();
 setInterval(tick, 1000);
+
+// ---------- Внешний IP (только главный экран новой вкладки, через C++) ----------
+function renderIpBadge() {
+  const v = (k) => (uiState[k] !== undefined ? uiState[k] : UI_DEFAULTS[k]);
+  const show = Boolean(v('ntpShowIp'));
+  const badge = $('ip-badge');
+  badge.hidden = !show;
+  $('priv-show-ip').checked = show;
+  $('ip-opts').hidden = !show;
+  $('ip-opts-hint').hidden = show;
+
+  const pos = String(v('ntpIpPos') || 'bottom-left');
+  document.body.classList.toggle('ip-pos-bottom-left', pos === 'bottom-left');
+  document.body.classList.toggle('ip-pos-top-left', pos === 'top-left');
+  document.body.classList.toggle('ip-pos-top-right', pos === 'top-right');
+  document.body.classList.toggle('ip-pos-under-clock', pos === 'under-clock');
+  check($('opt-ip-pos'), pos);
+
+  const fmt = String(v('ntpIpFormat') || 'full');
+  document.body.classList.toggle('ip-masked', fmt === 'masked');
+  check($('opt-ip-format'), fmt);
+
+  if (!show) return;
+  const dot = badge.querySelector('.ip-dot');
+  if (ipState.loading) {
+    dot.classList.remove('err');
+    $('ip-text').textContent = 'Определяю IP…';
+    return;
+  }
+  if (!ipState.fetched) {
+    fetchPublicIp();
+    return;
+  }
+  if (!ipState.ok || !ipState.ip) {
+    dot.classList.add('err');
+    $('ip-text').textContent = 'IP недоступен';
+    return;
+  }
+  dot.classList.remove('err');
+  if (fmt === 'ip') {
+    $('ip-text').textContent = ipState.ip;
+  } else {
+    const loc = ipState.country_code || ipState.country || '';
+    $('ip-text').textContent = loc ? `${ipState.ip} · ${loc}` : ipState.ip;
+  }
+}
+
+async function fetchPublicIp(force = false) {
+  if (ipState.loading) return;
+  if (!force && ipState.fetched && ipState.ok) {
+    renderIpBadge();
+    return;
+  }
+  ipState = { ...ipState, loading: true };
+  renderIpBadge();
+  try {
+    const res = await callBrowser('check-ip');
+    if (res && res.ok && res.ip) {
+      ipState = {
+        loading: false,
+        fetched: true,
+        ok: true,
+        ip: String(res.ip),
+        country: String(res.country || ''),
+        country_code: String(res.country_code || ''),
+      };
+    } else {
+      ipState = { loading: false, fetched: true, ok: false, ip: '', country: '', country_code: '' };
+    }
+  } catch {
+    ipState = { loading: false, fetched: true, ok: false, ip: '', country: '', country_code: '' };
+  }
+  renderIpBadge();
+}
 
 // ---------- Фон, размытие и затемнение ----------
 let bgImageLumCache = { data: '', lum: 0.35 };
@@ -300,15 +408,42 @@ function applyAllUi() {
   $('opt-search').checked = Boolean(v('ntpShowSearch'));
   $('opt-shortcuts').checked = Boolean(v('ntpShowShortcuts'));
 
-  // Часы
-  clockPrefs = { format: String(v('ntpClockFormat')), seconds: Boolean(v('ntpClockSeconds')) };
+  // Часы и их оформление
+  clockPrefs = {
+    format: String(v('ntpClockFormat')),
+    seconds: Boolean(v('ntpClockSeconds')),
+    blink: Boolean(v('ntpClockBlink')),
+    week: Boolean(v('ntpClockWeek')),
+  };
   check($('opt-clock-fmt'), clockPrefs.format);
   $('opt-clock-sec').checked = clockPrefs.seconds;
+  $('opt-clock-blink').checked = clockPrefs.blink;
+  $('opt-clock-week').checked = clockPrefs.week;
+  document.body.classList.toggle('clock-blink', clockPrefs.blink);
+
   const cSize = String(v('ntpClockSize'));
   document.body.classList.toggle('clock-sm', cSize === 'sm');
   document.body.classList.toggle('clock-lg', cSize === 'lg');
   check($('opt-clock-size'), cSize);
+
+  const cPos = String(v('ntpClockPos') || 'center');
+  document.body.classList.toggle('clock-pos-top-left', cPos === 'top-left');
+  document.body.classList.toggle('clock-pos-top-right', cPos === 'top-right');
+  check($('opt-clock-pos'), cPos);
+
+  const cStyle = String(v('ntpClockStyle') || 'minimal');
+  document.body.classList.toggle('clock-style-bold', cStyle === 'bold');
+  document.body.classList.toggle('clock-style-mono', cStyle === 'mono');
+  document.body.classList.toggle('clock-style-glass', cStyle === 'glass');
+  check($('opt-clock-style'), cStyle);
+
+  const hasClockBlock = Boolean(v('ntpShowGreeting')) || Boolean(v('ntpShowClock')) || Boolean(v('ntpShowDate'));
+  $('clock-widget').hidden = !hasClockBlock;
   tick();
+
+  // Внешний IP и поведение последней вкладки
+  renderIpBadge();
+  $('opt-keep-last-tab').checked = Boolean(v('ntpKeepLastTab'));
 
   // Поисковик (только DuckDuckGo + нативная тема Avero)
   const themeSearch = Boolean(v('ntpThemeSearch'));
@@ -843,6 +978,24 @@ $('opt-date').addEventListener('change', (e) => saveUi({ ntpShowDate: e.target.c
 $('opt-search').addEventListener('change', (e) => saveUi({ ntpShowSearch: e.target.checked }));
 $('opt-shortcuts').addEventListener('change', (e) => saveUi({ ntpShowShortcuts: e.target.checked }));
 $('opt-clock-sec').addEventListener('change', (e) => saveUi({ ntpClockSeconds: e.target.checked }));
+$('opt-clock-blink').addEventListener('change', (e) => saveUi({ ntpClockBlink: e.target.checked }));
+$('opt-clock-week').addEventListener('change', (e) => saveUi({ ntpClockWeek: e.target.checked }));
+$('opt-keep-last-tab').addEventListener('change', (e) => saveUi({ ntpKeepLastTab: e.target.checked }));
+$('priv-show-ip').addEventListener('change', (e) => {
+  const on = e.target.checked;
+  if (!on) ipState = { loading: false, fetched: false, ok: false, ip: '', country: '', country_code: '' };
+  saveUi({ ntpShowIp: on });
+});
+$('ip-refresh').addEventListener('click', (e) => {
+  e.stopPropagation();
+  fetchPublicIp(true);
+});
+$('ip-badge').addEventListener('click', () => {
+  if (!ipState.ok || !ipState.ip) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(ipState.ip).then(() => status('IP скопирован')).catch(() => {});
+  }
+});
 $('opt-glass').addEventListener('change', (e) => saveUi({ ntpGlass: e.target.checked }));
 $('opt-theme-search').addEventListener('change', (e) => saveUi({ ntpThemeSearch: e.target.checked }));
 $('opt-force-dark').addEventListener('change', (e) => setBrowser({ force_dark: e.target.checked }));
@@ -850,8 +1003,20 @@ $('opt-force-dark').addEventListener('change', (e) => setBrowser({ force_dark: e
 for (const b of $('opt-clock-fmt').querySelectorAll('button')) {
   b.addEventListener('click', () => saveUi({ ntpClockFormat: b.dataset.value }));
 }
+for (const b of $('opt-clock-pos').querySelectorAll('button')) {
+  b.addEventListener('click', () => saveUi({ ntpClockPos: b.dataset.value }));
+}
+for (const b of $('opt-clock-style').querySelectorAll('button')) {
+  b.addEventListener('click', () => saveUi({ ntpClockStyle: b.dataset.value }));
+}
 for (const b of $('opt-clock-size').querySelectorAll('button')) {
   b.addEventListener('click', () => saveUi({ ntpClockSize: b.dataset.value }));
+}
+for (const b of $('opt-ip-pos').querySelectorAll('button')) {
+  b.addEventListener('click', () => saveUi({ ntpIpPos: b.dataset.value }));
+}
+for (const b of $('opt-ip-format').querySelectorAll('button')) {
+  b.addEventListener('click', () => saveUi({ ntpIpFormat: b.dataset.value }));
 }
 for (const b of $('opt-tile-size').querySelectorAll('button')) {
   b.addEventListener('click', () => saveUi({ ntpTileSize: b.dataset.value }));
@@ -897,7 +1062,7 @@ $('ui-reset').addEventListener('click', async () => {
       webrtc_protect_ip: true,
       block_privacy_sandbox: true,
       doh_enabled: true,
-      do_not_track: true,
+      do_not_track: false,
     });
   }
   await callBrowser('fonts', { fontFamily: '', fontSize: 16 }).catch(() => {});
@@ -942,8 +1107,10 @@ function showUpdatePill(ver, url) {
   $('upd-pill-text').textContent = `Доступна Avero ${ver}`;
   $('upd-pill-link').href = url;
   $('update-pill').hidden = false;
+  document.body.classList.add('has-update-pill');
   $('upd-pill-close').onclick = () => {
     $('update-pill').hidden = true;
+    document.body.classList.remove('has-update-pill');
     try { localStorage.setItem(UPD_DISMISS_KEY, ver); } catch {}
   };
 }

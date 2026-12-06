@@ -85,6 +85,7 @@ std::atomic<bool> g_strip_tracking_urls{true};
 std::atomic<int> g_stripped_urls_count{0};
 std::atomic<int> g_stripped_urls_total{0};
 std::atomic<bool> g_theme_search{true};
+std::atomic<bool> g_keep_window_on_last_tab{true};
 base::FilePath* g_primary_profile_dir = nullptr;
 
 // Tracking query parameters stripped at the engine level before network I/O.
@@ -696,9 +697,13 @@ base::DictValue UpdateUiDict(Profile* profile, const std::string& json) {
   if (patch->FindBool("__reset").value_or(false)) {
     current.clear();
     g_theme_search.store(true, std::memory_order_relaxed);
+    g_keep_window_on_last_tab.store(true, std::memory_order_relaxed);
   } else {
     if (std::optional<bool> ts = patch->FindBool("ntpThemeSearch")) {
       g_theme_search.store(*ts, std::memory_order_relaxed);
+    }
+    if (std::optional<bool> kl = patch->FindBool("ntpKeepLastTab")) {
+      g_keep_window_on_last_tab.store(*kl, std::memory_order_relaxed);
     }
     for (auto [k, v] : *patch) {
       if (v.is_none()) {
@@ -863,6 +868,19 @@ std::string FullStateJson(Profile* profile, base::DictValue appearance) {
 
 }  // namespace
 
+bool ShouldKeepWindowOpenOnLastTab() {
+  return g_keep_window_on_last_tab.load(std::memory_order_relaxed);
+}
+
+bool IsAveroNewTabUrl(const GURL& url) {
+  if (!url.is_valid() || !url.SchemeIs("chrome")) {
+    return false;
+  }
+  const std::string_view host = url.host();
+  return host == "newtab" || host == "new-tab-page" ||
+         host == "new-tab-page-third-party";
+}
+
 void MaybeAddTrackingThrottle(content::NavigationThrottleRegistry& registry) {
   const bool strip = g_strip_tracking_urls.load(std::memory_order_relaxed);
   const bool theme = g_theme_search.load(std::memory_order_relaxed);
@@ -893,11 +911,14 @@ void InitProfile(Profile* profile) {
       ReadMarker(profile->GetPath(), kStrippedTotalMarker),
       std::memory_order_relaxed);
 
-  // Load persisted search-theming preference (default ON).
+  // Load persisted search-theming & keep-last-tab preferences (default ON).
   {
     const base::DictValue ui = ReadUiDict(profile);
     g_theme_search.store(ui.FindBool("ntpThemeSearch").value_or(true),
                          std::memory_order_relaxed);
+    g_keep_window_on_last_tab.store(
+        ui.FindBool("ntpKeepLastTab").value_or(true),
+        std::memory_order_relaxed);
   }
 
   if (ThemeService* theme_service = ThemeServiceFactory::GetForProfile(profile)) {

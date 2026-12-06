@@ -43,14 +43,106 @@ main {
   position: relative; z-index: 1;
   width: min(680px, 92vw); text-align: center; margin-top: -5vh;
 }
+#clock-widget {
+  display: flex; flex-direction: column; align-items: center;
+  transition: transform .18s ease, background .18s ease;
+}
 #greeting {
   font-size: 16px; font-weight: 500; color: var(--muted);
   margin-bottom: 6px; letter-spacing: .2px;
 }
-#clock { font-size: 64px; font-weight: 300; letter-spacing: -1px; line-height: 1.05; }
+#clock { font-size: 64px; font-weight: 300; letter-spacing: -1px; line-height: 1.05; font-variant-numeric: tabular-nums; }
 body.clock-sm #clock { font-size: 46px; }
 body.clock-lg #clock { font-size: 84px; }
 #date { color: var(--muted); margin: 6px 0 26px; font-size: 15px; }
+
+/* Стили часов */
+body.clock-style-bold #clock { font-weight: 700; letter-spacing: -1.5px; }
+body.clock-style-mono #clock {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-weight: 500; letter-spacing: 0.5px;
+}
+body.clock-style-glass #clock-widget {
+  display: inline-flex; padding: 14px 26px 12px; margin-bottom: 22px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 6px 24px rgb(0 0 0 / .12);
+}
+body.clock-style-glass #date { margin: 4px 0 0; }
+body.clock-style-glass.on-dark #clock-widget {
+  background: rgb(255 255 255 / .14); border-color: rgb(255 255 255 / .24);
+}
+body.clock-style-glass.on-light #clock-widget {
+  background: rgb(255 255 255 / .72); border-color: rgb(22 24 34 / .14);
+}
+
+/* Мигающее двоеточие */
+@keyframes averoBlink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: .22; } }
+body.clock-blink .clk-sep { animation: averoBlink 1s steps(1, end) infinite; }
+
+/* Положение часов в углах экрана */
+body.clock-pos-top-left #clock-widget,
+body.clock-pos-top-right #clock-widget {
+  position: fixed; top: 20px; z-index: 8;
+  margin-bottom: 0;
+}
+body.clock-pos-top-left #clock-widget { left: 24px; align-items: flex-start; text-align: left; }
+body.clock-pos-top-right #clock-widget { right: 24px; align-items: flex-end; text-align: right; }
+body.has-update-pill.clock-pos-top-right #clock-widget { top: 62px; }
+body.clock-pos-top-left #clock,
+body.clock-pos-top-right #clock { font-size: 38px; }
+body.clock-pos-top-left.clock-sm #clock,
+body.clock-pos-top-right.clock-sm #clock { font-size: 28px; }
+body.clock-pos-top-left.clock-lg #clock,
+body.clock-pos-top-right.clock-lg #clock { font-size: 50px; }
+body.clock-pos-top-left #greeting,
+body.clock-pos-top-right #greeting { font-size: 13px; margin-bottom: 2px; }
+body.clock-pos-top-left #date,
+body.clock-pos-top-right #date { font-size: 13px; margin: 3px 0 0; }
+body.clock-pos-top-left.clock-style-glass #clock-widget,
+body.clock-pos-top-right.clock-style-glass #clock-widget { padding: 10px 16px; border-radius: 14px; }
+
+/* Виджет внешнего IP (только на главном экране новой вкладки) */
+#ip-badge {
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 32px; padding: 0 10px 0 12px; border-radius: 16px;
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  border: 1px solid var(--border); color: var(--text);
+  font-size: 12px; font-weight: 500; cursor: pointer; user-select: none;
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 2px 10px rgb(0 0 0 / .1);
+  transition: border-color .15s ease, background .15s ease, opacity .15s ease;
+}
+#ip-badge:hover { border-color: var(--accent); }
+.ip-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex: none;
+  background: #22c55e; box-shadow: 0 0 6px rgb(34 197 94 / .6);
+}
+.ip-dot.err { background: #ef4444; box-shadow: 0 0 6px rgb(239 68 68 / .5); }
+#ip-text { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ip-refresh-btn {
+  border: 0; background: transparent; color: var(--muted); cursor: pointer;
+  font-size: 14px; line-height: 1; padding: 2px 4px; border-radius: 6px;
+}
+.ip-refresh-btn:hover { color: var(--text); background: color-mix(in srgb, var(--text) 10%, transparent); }
+body.ip-pos-under-clock #ip-badge { position: static; margin: 0 auto 18px; }
+body.ip-pos-bottom-left #ip-badge { position: fixed; left: 20px; bottom: 20px; z-index: 9; }
+body.ip-pos-top-left #ip-badge { position: fixed; left: 24px; top: 20px; z-index: 9; }
+body.ip-pos-top-right #ip-badge { position: fixed; right: 24px; top: 20px; z-index: 9; }
+body.clock-pos-top-left.ip-pos-top-left #ip-badge { top: 112px; }
+body.clock-pos-top-right.ip-pos-top-right #ip-badge { top: 112px; }
+body.has-update-pill.ip-pos-top-right #ip-badge { top: 62px; }
+body.has-update-pill.clock-pos-top-right.ip-pos-top-right #ip-badge { top: 152px; }
+body.on-dark #ip-badge {
+  background: rgb(25 25 32 / .65); border-color: rgb(255 255 255 / .22); color: #fff;
+}
+body.on-light #ip-badge {
+  background: rgb(255 255 255 / .76); border-color: rgb(22 24 34 / .16); color: #161822;
+}
+body.ip-masked #ip-text { filter: blur(4px); transition: filter .15s ease; }
+body.ip-masked #ip-badge:hover #ip-text { filter: none; }
 
 #search-form { display: flex; max-width: 560px; margin: 0 auto; }
 #search-form input {

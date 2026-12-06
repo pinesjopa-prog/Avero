@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 
+class GURL;
 class Profile;
 
 namespace content {
@@ -23,6 +24,13 @@ inline constexpr int kCommandScreenshotFull = 59003;
 // Applies one-time Avero defaults (DuckDuckGo, privacy, economy) and theme
 // color scheme for the given profile.
 void InitProfile(Profile* profile);
+
+// Returns whether closing the last tab in a normal window should open a fresh
+// New Tab Page instead of closing the browser window (default true).
+bool ShouldKeepWindowOpenOnLastTab();
+
+// Returns true if `url` is one of Avero's New Tab Page URLs.
+bool IsAveroNewTabUrl(const GURL& url);
 
 // Registers the Avero engine-level URL tracking parameter stripper & search
 // theming throttle on primary main-frame HTTP/HTTPS navigations.

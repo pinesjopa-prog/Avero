@@ -44,6 +44,24 @@ namespace {
 
 constexpr char kReleasesApiUrl[] =
     "https://api.github.com/repos/pinesjopa-prog/Avero/releases/latest";
+constexpr char kIpPrimaryUrl[] = "https://ipwho.is/";
+constexpr char kIpFallbackUrl[] = "https://api.ipify.org?format=json";
+
+constexpr net::NetworkTrafficAnnotationTag kIpCheckAnnotation =
+    net::DefineNetworkTrafficAnnotation("avero_ip_check", R"(
+      semantics {
+        sender: "Avero New Tab IP Widget"
+        description: "Fetches current public IP and country for display on Avero New Tab when enabled by the user."
+        trigger: "User enables 'Show my IP on New Tab' in Avero Privacy settings."
+        data: "None. No cookies or user identifiers are sent."
+        destination: OTHER
+        destination_other: "Public IP lookup service - ipwho.is or api.ipify.org"
+      }
+      policy {
+        cookies_allowed: NO
+        setting: "Disabled by default; opt-in toggle in Avero Privacy tab."
+        policy_exception_justification: "Not applicable for independent fork."
+      })");
 
 constexpr net::NetworkTrafficAnnotationTag kUpdateCheckAnnotation =
     net::DefineNetworkTrafficAnnotation("avero_update_check", R"(
@@ -135,6 +153,7 @@ class AveroMessageHandler : public content::WebUIMessageHandler {
 
   void OnJavascriptDisallowed() override {
     update_loader_.reset();
+    ip_loader_.reset();
     weak_factory_.InvalidateWeakPtrs();
   }
 
@@ -154,6 +173,10 @@ class AveroMessageHandler : public content::WebUIMessageHandler {
 
     if (path == "check-update") {
       StartUpdateCheck(cb_id, base_profile);
+      return;
+    }
+    if (path == "check-ip") {
+      StartIpCheck(cb_id, base_profile, /*is_fallback=*/false);
       return;
     }
 
@@ -237,7 +260,86 @@ class AveroMessageHandler : public content::WebUIMessageHandler {
     }
   }
 
+  void StartIpCheck(const std::string& cb_id,
+                    Profile* profile,
+                    bool is_fallback) {
+    if (!profile) {
+      if (IsJavascriptAllowed()) {
+        CallJavascriptFunction("window.__averoCallback", base::Value(cb_id),
+                               base::Value("{\"ok\":false}"));
+      }
+      return;
+    }
+    auto req = std::make_unique<network::ResourceRequest>();
+    req->url = GURL(is_fallback ? kIpFallbackUrl : kIpPrimaryUrl);
+    req->method = "GET";
+    req->credentials_mode = network::mojom::CredentialsMode::kOmit;
+    req->headers.SetHeader("Accept", "application/json");
+    req->headers.SetHeader("User-Agent", "Avero-Browser");
+
+    ip_loader_ =
+        network::SimpleURLLoader::Create(std::move(req), kIpCheckAnnotation);
+    ip_loader_->SetTimeoutDuration(base::Seconds(6));
+    ip_loader_->SetAllowHttpErrorResults(true);
+
+    auto factory =
+        profile->GetDefaultStoragePartition()->GetURLLoaderFactoryForBrowserProcess();
+    ip_loader_->DownloadToString(
+        factory.get(),
+        base::BindOnce(&AveroMessageHandler::OnIpCheckDone,
+                       weak_factory_.GetWeakPtr(), cb_id, is_fallback),
+        64 * 1024);
+  }
+
+  void OnIpCheckDone(const std::string& cb_id,
+                     bool is_fallback,
+                     std::optional<std::string> body) {
+    int status = 0;
+    if (ip_loader_ && ip_loader_->ResponseInfo() &&
+        ip_loader_->ResponseInfo()->headers) {
+      status = ip_loader_->ResponseInfo()->headers->response_code();
+    }
+    ip_loader_.reset();
+
+    base::DictValue out;
+    out.Set("ok", false);
+
+    if (status == 200 && body.has_value()) {
+      if (std::optional<base::DictValue> d =
+              base::JSONReader::ReadDict(*body, base::JSON_PARSE_RFC)) {
+        const std::string* ip = d->FindString("ip");
+        const bool api_ok = d->FindBool("success").value_or(true);
+        if (api_ok && ip && !ip->empty()) {
+          out.Set("ok", true);
+          out.Set("ip", *ip);
+          if (const std::string* country = d->FindString("country")) {
+            out.Set("country", *country);
+          }
+          if (const std::string* cc = d->FindString("country_code")) {
+            out.Set("country_code", *cc);
+          }
+          if (const std::string* city = d->FindString("city")) {
+            out.Set("city", *city);
+          }
+        }
+      }
+    }
+
+    if (!out.FindBool("ok").value_or(false) && !is_fallback) {
+      Profile* profile = Profile::FromWebUI(web_ui());
+      StartIpCheck(cb_id, profile ? profile->GetOriginalProfile() : nullptr,
+                   /*is_fallback=*/true);
+      return;
+    }
+
+    if (IsJavascriptAllowed()) {
+      CallJavascriptFunction("window.__averoCallback", base::Value(cb_id),
+                             base::Value(base::WriteJson(out).value_or("{}")));
+    }
+  }
+
   std::unique_ptr<network::SimpleURLLoader> update_loader_;
+  std::unique_ptr<network::SimpleURLLoader> ip_loader_;
   base::WeakPtrFactory<AveroMessageHandler> weak_factory_{this};
 };
 
