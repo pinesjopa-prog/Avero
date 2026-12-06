@@ -16,6 +16,7 @@
 #include "base/logging.h"
 #include "base/no_destructor.h"
 #include "base/path_service.h"
+#include "base/process/process.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -275,6 +276,28 @@ base::FilePath SettingsPath(const base::FilePath& root) {
   return root.AppendASCII("Default").AppendASCII(kSettingsFile);
 }
 
+// Writes `content` to `path` only when the existing file differs, using an
+// atomic temp-file + ReplaceFile swap to eliminate startup races when multiple
+// Avero processes launch concurrently.
+bool WriteFileIfChangedAtomic(const base::FilePath& path,
+                              const std::string& content) {
+  std::string existing;
+  if (base::ReadFileToString(path, &existing) && existing == content) {
+    return true;
+  }
+  const std::string suffix =
+      ".tmp." + base::NumberToString(base::GetCurrentProcId());
+  const base::FilePath tmp = path.AddExtensionASCII(suffix);
+  if (!base::WriteFile(tmp, content)) {
+    return false;
+  }
+  if (!base::ReplaceFile(tmp, path, nullptr)) {
+    base::DeleteFile(tmp);
+    return base::WriteFile(path, content);
+  }
+  return true;
+}
+
 void SaveSettingsAndTheme(const base::FilePath& root,
                           const AppearanceSettings& s) {
   if (root.empty()) {
@@ -282,12 +305,12 @@ void SaveSettingsAndTheme(const base::FilePath& root,
   }
   const base::FilePath settings_path = SettingsPath(root);
   base::CreateDirectory(settings_path.DirName());
-  base::WriteFile(settings_path, SettingsToJson(s));
+  WriteFileIfChangedAtomic(settings_path, SettingsToJson(s));
 
   const base::FilePath theme_dir = ThemeDir(root);
   base::CreateDirectory(theme_dir);
-  base::WriteFile(theme_dir.AppendASCII("manifest.json"),
-                  ThemeManifest(s, IsDark(s)));
+  WriteFileIfChangedAtomic(theme_dir.AppendASCII("manifest.json"),
+                           ThemeManifest(s, IsDark(s)));
 }
 
 void ApplyPrivacyAndEconomySwitches(base::CommandLine* command_line) {
@@ -393,8 +416,8 @@ void ApplyStartupSwitches(base::CommandLine* command_line) {
   if (!st.profile_root.empty()) {
     theme_dir = ThemeDir(st.profile_root);
     if (!base::CreateDirectory(theme_dir) ||
-        !base::WriteFile(theme_dir.AppendASCII("manifest.json"),
-                         ThemeManifest(s, st.launch_dark))) {
+        !WriteFileIfChangedAtomic(theme_dir.AppendASCII("manifest.json"),
+                                  ThemeManifest(s, st.launch_dark))) {
       LOG(WARNING) << "Avero: failed to write Avero Theme manifest";
       theme_dir.clear();
     }

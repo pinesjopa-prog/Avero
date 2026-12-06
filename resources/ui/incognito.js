@@ -50,12 +50,33 @@ function check(container, value) {
   }
 }
 
+let incClockTimer = 0;
 function tickClock() {
   const d = new Date();
   $('inc-clock').textContent = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 }
+function scheduleIncClock() {
+  clearTimeout(incClockTimer);
+  incClockTimer = 0;
+  if (document.hidden || $('inc-clock').hidden) return;
+  const now = new Date();
+  const delay = (60 - now.getSeconds()) * 1000 - now.getMilliseconds() + 50;
+  incClockTimer = setTimeout(() => {
+    tickClock();
+    scheduleIncClock();
+  }, Math.max(500, delay));
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    clearTimeout(incClockTimer);
+    incClockTimer = 0;
+  } else {
+    tickClock();
+    scheduleIncClock();
+  }
+});
 tickClock();
-setInterval(tickClock, 1000);
+scheduleIncClock();
 
 function applyIncState() {
   const v = (k) => (incState[k] !== undefined ? incState[k] : INC_DEFAULTS[k]);
@@ -88,6 +109,8 @@ function applyIncState() {
   });
 
   $('inc-clock').hidden = !v('incShowClock');
+  tickClock();
+  scheduleIncClock();
   $('inc-hero').hidden = !v('incShowHero');
   $('inc-search').hidden = !v('incShowSearch');
   $('inc-cards').hidden = !v('incShowCards');

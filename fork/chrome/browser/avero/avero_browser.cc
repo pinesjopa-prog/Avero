@@ -21,6 +21,7 @@
 #include "base/json/json_writer.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/no_destructor.h"
 #include "base/path_service.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
@@ -763,19 +764,23 @@ int CALLBACK EnumFontFamiliesProc(const LOGFONTW* lf,
 #endif
 
 base::ListValue GetSystemFontNames() {
-  std::set<std::string> names;
+  static base::NoDestructor<std::vector<std::string>> cached;
+  if (cached->empty()) {
+    std::set<std::string> names;
 #if BUILDFLAG(IS_WIN)
-  HDC hdc = ::GetDC(nullptr);
-  if (hdc) {
-    LOGFONTW lf = {};
-    lf.lfCharSet = DEFAULT_CHARSET;
-    ::EnumFontFamiliesExW(hdc, &lf, &EnumFontFamiliesProc,
-                          reinterpret_cast<LPARAM>(&names), 0);
-    ::ReleaseDC(nullptr, hdc);
-  }
+    HDC hdc = ::GetDC(nullptr);
+    if (hdc) {
+      LOGFONTW lf = {};
+      lf.lfCharSet = DEFAULT_CHARSET;
+      ::EnumFontFamiliesExW(hdc, &lf, &EnumFontFamiliesProc,
+                            reinterpret_cast<LPARAM>(&names), 0);
+      ::ReleaseDC(nullptr, hdc);
+    }
 #endif
+    cached->assign(names.begin(), names.end());
+  }
   base::ListValue list;
-  for (const std::string& name : names) {
+  for (const std::string& name : *cached) {
     list.Append(name);
   }
   return list;
@@ -844,6 +849,10 @@ base::DictValue UpdateFontsDict(Profile* profile, const std::string& json) {
 }
 
 std::string ReadAveroVersion() {
+  static base::NoDestructor<std::string> cached;
+  if (!cached->empty()) {
+    return *cached;
+  }
   base::FilePath exe_dir;
   if (!base::PathService::Get(base::DIR_EXE, &exe_dir)) {
     return "0.0.0";
@@ -853,7 +862,8 @@ std::string ReadAveroVersion() {
           exe_dir.AppendASCII("avero_ui").AppendASCII("version.txt"), &ver)) {
     return "0.0.0";
   }
-  return std::string(base::TrimWhitespaceASCII(ver, base::TRIM_ALL));
+  *cached = std::string(base::TrimWhitespaceASCII(ver, base::TRIM_ALL));
+  return cached->empty() ? "0.0.0" : *cached;
 }
 
 std::string FullStateJson(Profile* profile, base::DictValue appearance) {
@@ -861,7 +871,9 @@ std::string FullStateJson(Profile* profile, base::DictValue appearance) {
   appearance.Set("economy", ReadEconomyDict(profile));
   appearance.Set("privacy", ReadPrivacyDict(profile));
   appearance.Set("ui", ReadUiDict(profile));
-  appearance.Set("fonts", ReadFontsDict(profile, /*include_list=*/true));
+  // Font list is fetched lazily when the user opens the Browser settings tab
+  // to avoid expensive Win32 GDI font enumeration on every New Tab load.
+  appearance.Set("fonts", ReadFontsDict(profile, /*include_list=*/false));
   appearance.Set("ddg_theme_query", GetDuckDuckGoThemeQuery());
   return base::WriteJson(appearance).value_or("{}");
 }

@@ -22,12 +22,15 @@ class AveroVectorRenderer {
       opacity: 35,
       density: 2,
       colorMode: 'accent', // 'accent' | 'text' | 'white'
-      animate: true,
+      animate: false,
       interactive: true,
     };
     this.raf = 0;
+    this.moveRaf = 0;
     this.time = 0;
     this.lastTs = 0;
+    this.lastFrameTs = 0;
+    this.cachedColor = '#5b6cff';
     this.w = 0;
     this.h = 0;
     this.dpr = 1;
@@ -35,21 +38,26 @@ class AveroVectorRenderer {
     this.nodes = [];
     this.circuits = [];
     this._onResize = () => this.resize();
+    this._scheduleStaticRedraw = () => {
+      if (this.moveRaf || this.opts.animate || !this.opts.interactive || this.opts.pattern === 'none') return;
+      this.moveRaf = requestAnimationFrame(() => {
+        this.moveRaf = 0;
+        if (!this.opts.animate && this.opts.pattern !== 'none') {
+          this.drawFrame(this.time);
+        }
+      });
+    };
     this._onMove = (e) => {
       this.mouse.x = e.clientX;
       this.mouse.y = e.clientY;
       this.mouse.active = true;
-      if (!this.opts.animate && this.opts.interactive && this.opts.pattern !== 'none') {
-        this.drawFrame(this.time);
-      }
+      this._scheduleStaticRedraw();
     };
     this._onLeave = () => {
       this.mouse.active = false;
       this.mouse.x = -9999;
       this.mouse.y = -9999;
-      if (!this.opts.animate && this.opts.interactive && this.opts.pattern !== 'none') {
-        this.drawFrame(this.time);
-      }
+      this._scheduleStaticRedraw();
     };
     this._onVis = () => {
       if (document.hidden) this.stopLoop();
@@ -66,8 +74,10 @@ class AveroVectorRenderer {
   configure(next) {
     const prevPattern = this.opts.pattern;
     const prevDensity = this.opts.density;
+    const prevAnimate = this.opts.animate;
     this.opts = { ...this.opts, ...next };
     this.canvas.style.opacity = String(Math.max(0, Math.min(100, Number(this.opts.opacity) || 0)) / 100);
+    this.refreshColor();
 
     if (this.opts.pattern === 'none') {
       this.stopLoop();
@@ -77,7 +87,9 @@ class AveroVectorRenderer {
     }
 
     this.canvas.hidden = false;
-    if (prevPattern !== this.opts.pattern || prevDensity !== this.opts.density) {
+    if (prevAnimate !== this.opts.animate) {
+      this.resize();
+    } else if (prevPattern !== this.opts.pattern || prevDensity !== this.opts.density) {
       this.rebuildSeeds();
     }
 
@@ -90,7 +102,8 @@ class AveroVectorRenderer {
   }
 
   resize() {
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dprCap = this.opts.animate ? 1.25 : 1.5;
+    this.dpr = Math.min(window.devicePixelRatio || 1, dprCap);
     this.w = window.innerWidth;
     this.h = window.innerHeight;
     this.canvas.width = Math.max(1, Math.round(this.w * this.dpr));
@@ -102,15 +115,27 @@ class AveroVectorRenderer {
     }
   }
 
-  getStrokeColor() {
-    if (this.opts.colorMode === 'white') return '#ffffff';
+  refreshColor() {
+    if (this.opts.colorMode === 'white') {
+      this.cachedColor = '#ffffff';
+      return;
+    }
     const cs = getComputedStyle(document.body);
     if (this.opts.colorMode === 'text') {
-      if (document.body.classList.contains('on-dark')) return '#ffffff';
-      if (document.body.classList.contains('on-light')) return '#161822';
-      return cs.getPropertyValue('--text').trim() || '#808090';
+      if (document.body.classList.contains('on-dark')) {
+        this.cachedColor = '#ffffff';
+      } else if (document.body.classList.contains('on-light')) {
+        this.cachedColor = '#161822';
+      } else {
+        this.cachedColor = cs.getPropertyValue('--text').trim() || '#808090';
+      }
+      return;
     }
-    return cs.getPropertyValue('--accent').trim() || '#5b6cff';
+    this.cachedColor = cs.getPropertyValue('--accent').trim() || '#5b6cff';
+  }
+
+  getStrokeColor() {
+    return this.cachedColor || '#5b6cff';
   }
 
   // Детерминированный генератор для стабильных узоров.
@@ -169,13 +194,19 @@ class AveroVectorRenderer {
   startLoop() {
     if (this.raf) return;
     this.lastTs = performance.now();
+    this.lastFrameTs = 0;
+    const FRAME_MS = 1000 / 30; // 30 FPS cap to save CPU/GPU on 60-144 Hz displays
     const tick = (ts) => {
-      const dt = Math.min(0.05, Math.max(0, (ts - this.lastTs) / 1000));
+      this.raf = requestAnimationFrame(tick);
+      if (this.lastFrameTs && (ts - this.lastFrameTs) < FRAME_MS - 1) {
+        return;
+      }
+      this.lastFrameTs = ts;
+      const dt = Math.min(0.08, Math.max(0, (ts - this.lastTs) / 1000));
       this.lastTs = ts;
       this.time += dt;
       this.updatePhysics(dt);
       this.drawFrame(this.time);
-      this.raf = requestAnimationFrame(tick);
     };
     this.raf = requestAnimationFrame(tick);
   }
@@ -184,6 +215,10 @@ class AveroVectorRenderer {
     if (this.raf) {
       cancelAnimationFrame(this.raf);
       this.raf = 0;
+    }
+    if (this.moveRaf) {
+      cancelAnimationFrame(this.moveRaf);
+      this.moveRaf = 0;
     }
   }
 

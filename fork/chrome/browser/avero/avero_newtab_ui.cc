@@ -376,10 +376,10 @@ class AveroNewTabUI : public content::WebUIController {
 
 class AveroNewTabUIConfig : public content::WebUIConfig {
  public:
-  AveroNewTabUIConfig(std::string_view host, bool is_incognito)
+  AveroNewTabUIConfig(std::string_view host, bool allow_off_the_record)
       : content::WebUIConfig(content::kChromeUIScheme, host),
         host_(host),
-        is_incognito_(is_incognito) {}
+        allow_off_the_record_(allow_off_the_record) {}
   ~AveroNewTabUIConfig() override = default;
 
   bool IsWebUIEnabled(content::BrowserContext* browser_context) override {
@@ -387,31 +387,35 @@ class AveroNewTabUIConfig : public content::WebUIConfig {
     if (!profile) {
       return false;
     }
-    return is_incognito_ ? profile->IsOffTheRecord()
-                         : !profile->IsOffTheRecord();
+    return allow_off_the_record_ ? true : !profile->IsOffTheRecord();
   }
 
   std::unique_ptr<content::WebUIController> CreateWebUIController(
       content::WebUI* web_ui,
       const GURL& url) override {
-    return std::make_unique<AveroNewTabUI>(web_ui, host_, is_incognito_);
+    Profile* profile = Profile::FromWebUI(web_ui);
+    const bool is_incognito = profile && profile->IsOffTheRecord();
+    return std::make_unique<AveroNewTabUI>(web_ui, host_, is_incognito);
   }
 
  private:
   std::string host_;
-  bool is_incognito_;
+  bool allow_off_the_record_;
 };
 
 }  // namespace
 
 std::unique_ptr<content::WebUIConfig> CreateNewTabUIConfig(
     std::string_view host) {
-  return std::make_unique<AveroNewTabUIConfig>(host, /*is_incognito=*/false);
+  return std::make_unique<AveroNewTabUIConfig>(host,
+                                               /*allow_off_the_record=*/false);
 }
 
 std::unique_ptr<content::WebUIConfig> CreateIncognitoNewTabUIConfig() {
+  // Serves chrome://newtab for BOTH normal (newtab.html) and Incognito
+  // (incognito.html) profiles so direct chrome://newtab navigations never fail.
   return std::make_unique<AveroNewTabUIConfig>(chrome::kChromeUINewTabHost,
-                                               /*is_incognito=*/true);
+                                               /*allow_off_the_record=*/true);
 }
 
 }  // namespace avero

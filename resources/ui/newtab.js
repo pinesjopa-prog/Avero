@@ -32,7 +32,7 @@ const UI_DEFAULTS = {
   ntpVecOpacity: 35,
   ntpVecDensity: 2,
   ntpVecColor: 'accent',
-  ntpVecAnimate: true,
+  ntpVecAnimate: false,
   ntpVecInteractive: true,
 };
 
@@ -105,6 +105,9 @@ function getIsoWeek(d) {
   return Math.ceil((((dt - yearStart) / 86400000) + 1) / 7);
 }
 
+let clockTimer = 0;
+let lastDateKey = '';
+
 function tick() {
   const d = new Date();
   $('greeting').textContent = getGreeting(d.getHours());
@@ -131,12 +134,41 @@ function tick() {
   } else {
     clockEl.textContent = timeStr;
   }
-  const s = d.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
-  const baseDate = s.charAt(0).toUpperCase() + s.slice(1);
-  $('date').textContent = clockPrefs.week ? `${baseDate} · Нед. ${getIsoWeek(d)}` : baseDate;
+  const dateKey = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}-${clockPrefs.week ? 1 : 0}`;
+  if (dateKey !== lastDateKey) {
+    lastDateKey = dateKey;
+    const s = d.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+    const baseDate = s.charAt(0).toUpperCase() + s.slice(1);
+    $('date').textContent = clockPrefs.week ? `${baseDate} · Нед. ${getIsoWeek(d)}` : baseDate;
+  }
 }
+
+function scheduleClockTick() {
+  clearTimeout(clockTimer);
+  clockTimer = 0;
+  if (document.hidden) return;
+  const now = new Date();
+  const delay = clockPrefs.seconds
+    ? (1000 - now.getMilliseconds() + 15)
+    : ((60 - now.getSeconds()) * 1000 - now.getMilliseconds() + 50);
+  clockTimer = setTimeout(() => {
+    tick();
+    scheduleClockTick();
+  }, Math.max(200, delay));
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    clearTimeout(clockTimer);
+    clockTimer = 0;
+  } else {
+    tick();
+    scheduleClockTick();
+  }
+});
+
 tick();
-setInterval(tick, 1000);
+scheduleClockTick();
 
 // ---------- Внешний IP (только главный экран новой вкладки, через C++) ----------
 function renderIpBadge() {
@@ -271,6 +303,7 @@ function applyBackground() {
   document.body.classList.toggle('on-dark', onDark);
   document.body.classList.toggle('on-light', onLight);
   $('bg-clear-img').hidden = !bgImageData;
+  vectorRenderer.refreshColor();
   if (vectorRenderer.opts.pattern !== 'none' && !vectorRenderer.opts.animate) {
     vectorRenderer.drawFrame(vectorRenderer.time);
   }
@@ -440,6 +473,7 @@ function applyAllUi() {
   const hasClockBlock = Boolean(v('ntpShowGreeting')) || Boolean(v('ntpShowClock')) || Boolean(v('ntpShowDate'));
   $('clock-widget').hidden = !hasClockBlock;
   tick();
+  scheduleClockTick();
 
   // Внешний IP и поведение последней вкладки
   renderIpBadge();
@@ -609,12 +643,18 @@ for (const b of $('mode').querySelectorAll('button')) {
   b.addEventListener('click', () => setBrowser({ mode: b.dataset.value }));
 }
 
-// ---------- Шрифт страниц (нативно через C++ IPC) ----------
+// ---------- Шрифт страниц (ленивая загрузка списка через C++ IPC) ----------
 let fontsPopulated = false;
+let fontsLoading = false;
 function renderFonts(fState) {
   if (!fState) return;
   const select = $('font');
-  if (!fontsPopulated && Array.isArray(fState.fonts)) {
+  if (!fontsPopulated && Array.isArray(fState.fonts) && fState.fonts.length > 0) {
+    select.replaceChildren();
+    const defOpt = document.createElement('option');
+    defOpt.value = '';
+    defOpt.textContent = 'По умолчанию';
+    select.append(defOpt);
     for (const name of fState.fonts) {
       const o = document.createElement('option');
       o.value = name;
@@ -622,12 +662,27 @@ function renderFonts(fState) {
       select.append(o);
     }
     fontsPopulated = true;
+  } else if (fState.fontFamily && !Array.from(select.options).some((o) => o.value === fState.fontFamily)) {
+    const o = document.createElement('option');
+    o.value = fState.fontFamily;
+    o.textContent = fState.fontFamily;
+    select.append(o);
   }
   select.value = fState.fontFamily || '';
   const sz = Number(fState.fontSize || 16);
   fontState = { fontFamily: fState.fontFamily || '', fontSize: sz };
   $('font-size').value = String(sz);
   $('font-size-value').textContent = `${sz} px`;
+}
+
+async function ensureFontsLoaded() {
+  if (fontsPopulated || fontsLoading) return;
+  fontsLoading = true;
+  try {
+    const f = await callBrowser('fonts');
+    renderFonts(f);
+  } catch {}
+  fontsLoading = false;
 }
 
 $('font').addEventListener('change', async (e) => {
@@ -950,6 +1005,7 @@ function switchTab(tabName) {
   for (const pane of document.querySelectorAll('.ui-tab-pane')) {
     pane.hidden = pane.dataset.pane !== tabName;
   }
+  if (tabName === 'browser') ensureFontsLoaded();
 }
 
 for (const btn of document.querySelectorAll('.ui-tabs [role="tab"]')) {
