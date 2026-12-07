@@ -1,11 +1,11 @@
 # Avero
 
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-0078D6?style=flat-square)
-![Engine](https://img.shields.io/badge/engine-Chromium%20158-5b6cff?style=flat-square)
-![Version](https://img.shields.io/badge/version-1.0.6-2ecc71?style=flat-square)
+![Engine](https://img.shields.io/badge/engine-Chromium%20159-5b6cff?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.1.0-2ecc71?style=flat-square)
 ![License](https://img.shields.io/badge/license-BSD--3--Clause-lightgrey?style=flat-square)
 
-Минималистичный приватный браузер для Windows на собственном форке **Chromium 158** с поддержкой современных видеокодеков (**H.264**, **AAC**, **Widevine DRM**), единым нативным интерфейсом и встроенной защитой приватности на уровне движка.
+Минималистичный приватный браузер для Windows на собственном форке **Chromium 159** с поддержкой современных видеокодеков (**H.264**, **AAC**, **Widevine DRM**), единым нативным интерфейсом и встроенной защитой приватности на уровне движка.
 
 Все элементы интерфейса Avero — новая вкладка, режим Инкогнито, настройки, векторные узоры, проверка обновлений и панель защиты — встроены прямо в C++ движок браузера (**нативный WebUI**, без расширений и без внешних сетевых запросов из UI).
 
@@ -101,14 +101,14 @@ fork/
 │   ├── avero_newtab_ui.{h,cc}   # Нативный WebUI (новая вкладка и Инкогнито), chrome.send IPC, C++ проверка обновлений
 │   └── BUILD.gn
 └── patches/
-    └── chromium-avero.patch     # Минимальный патч поверх Chromium 158 (15 файлов)
+    └── chromium-avero.patch     # Минимальный патч поверх Chromium 159 (15 файлов)
 resources/
 ├── ui/                          # Исходники нативных страниц (newtab, incognito, процедурные векторные узоры)
 ├── icon.{ico,png,svg}           # Логотип и иконки Avero
 └── THIRD_PARTY_NOTICES.txt      # Уведомления о лицензиях сторонних компонентов
 tools/
 ├── windows/
-│   ├── build-chromium.ps1       # Загрузка и первичная сборка Chromium 158 (H.264/AAC/Widevine)
+│   ├── build-chromium.ps1       # Загрузка и первичная сборка Chromium 159 (H.264/AAC/Widevine)
 │   ├── package-avero-fork.ps1   # Применение патча, инкрементальная сборка и упаковка Avero по белому списку
 │   └── brand-chromium-icons.ps1 # Замена иконок Chromium на брендинг Avero
 ├── brand_paks.py                # Замена «Chromium» → «Avero» в локализованных .pak
@@ -129,7 +129,7 @@ docs/
 Кратко (Windows 10/11 x64, Visual Studio 2022, Windows 11 SDK `10.0.28000+`, Inno Setup 6):
 
 ```powershell
-# 1. Первичная загрузка и сборка базового Chromium 158
+# 1. Первичная загрузка и сборка базового Chromium 159
 powershell -ExecutionPolicy Bypass -File "tools\windows\build-chromium.ps1" -Root D:\avero-build -Compact
 
 # 2. Применение модуля Avero, инкрементальная сборка и упаковка браузера

@@ -20,7 +20,7 @@ import zipfile
 UBOL_ID = "ddkjiahejlhfcafbddmgiahcphecmpfh"
 WEBSTORE_URL = (
     "https://clients2.google.com/service/update2/crx?response=redirect"
-    "&prodversion=158.0&acceptformat=crx3&x=id%3D" + UBOL_ID + "%26uc")
+    "&prodversion=159.0&acceptformat=crx3&x=id%3D" + UBOL_ID + "%26uc")
 FALLBACK_TAG = "uBOLite_2025.831.1814"
 FALLBACK_URL = ("https://github.com/uBlockOrigin/uBOL-home/releases/download/"
                 f"{FALLBACK_TAG}/{FALLBACK_TAG}.chromium.mv3.zip")
