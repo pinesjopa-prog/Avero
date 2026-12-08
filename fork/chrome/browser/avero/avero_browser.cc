@@ -1,4 +1,5 @@
 #include "chrome/browser/avero/avero_browser.h"
+#include "chrome/browser/avero/avero_preview.h"
 
 #include <algorithm>
 #include <array>
@@ -699,12 +700,16 @@ base::DictValue UpdateUiDict(Profile* profile, const std::string& json) {
     current.clear();
     g_theme_search.store(true, std::memory_order_relaxed);
     g_keep_window_on_last_tab.store(true, std::memory_order_relaxed);
+    SetFilePreviewEnabled(true);
   } else {
     if (std::optional<bool> ts = patch->FindBool("ntpThemeSearch")) {
       g_theme_search.store(*ts, std::memory_order_relaxed);
     }
     if (std::optional<bool> kl = patch->FindBool("ntpKeepLastTab")) {
       g_keep_window_on_last_tab.store(*kl, std::memory_order_relaxed);
+    }
+    if (std::optional<bool> fp = patch->FindBool("ntpFilePreview")) {
+      SetFilePreviewEnabled(*fp);
     }
     for (auto [k, v] : *patch) {
       if (v.is_none()) {
@@ -894,6 +899,7 @@ bool IsAveroNewTabUrl(const GURL& url) {
 }
 
 void MaybeAddTrackingThrottle(content::NavigationThrottleRegistry& registry) {
+  MaybeAddPreviewThrottle(registry);
   const bool strip = g_strip_tracking_urls.load(std::memory_order_relaxed);
   const bool theme = g_theme_search.load(std::memory_order_relaxed);
   if (!strip && !theme) {
@@ -931,6 +937,7 @@ void InitProfile(Profile* profile) {
     g_keep_window_on_last_tab.store(
         ui.FindBool("ntpKeepLastTab").value_or(true),
         std::memory_order_relaxed);
+    SetFilePreviewEnabled(ui.FindBool("ntpFilePreview").value_or(true));
   }
 
   if (ThemeService* theme_service = ThemeServiceFactory::GetForProfile(profile)) {

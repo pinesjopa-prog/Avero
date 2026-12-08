@@ -372,20 +372,21 @@ index c56b156d64..e21b66b6f3 100644
      "//chrome/browser/contextual_tasks:ui",
      "//chrome/browser/glic",
 diff --git a/chrome/browser/ui/webui/chrome_web_ui_configs.cc b/chrome/browser/ui/webui/chrome_web_ui_configs.cc
-index 4503ab6e34..1945847010 100644
+index 4503ab6e34..784891794b 100644
 --- a/chrome/browser/ui/webui/chrome_web_ui_configs.cc
 +++ b/chrome/browser/ui/webui/chrome_web_ui_configs.cc
-@@ -74,7 +74,9 @@
+@@ -74,7 +74,10 @@
  #endif  // BUILDFLAG(ENABLE_WEBUI_HISTORY)
  
  #if BUILDFLAG(ENABLE_WEBUI_NTP)
 +#include "chrome/browser/avero/avero_newtab_ui.h"
++#include "chrome/browser/avero/avero_preview.h"
  #include "chrome/browser/ui/webui/new_tab_page/new_tab_page_ui.h"
 +#include "chrome/common/webui_url_constants.h"
  #include "chrome/browser/ui/webui/new_tab_page_third_party/new_tab_page_third_party_ui.h"
  #include "chrome/browser/ui/webui/side_panel/customize_chrome/customize_chrome_ui.h"
  #endif  // BUILDFLAG(ENABLE_WEBUI_NTP)
-@@ -337,8 +339,10 @@ void RegisterChromeWebUIConfigs() {
+@@ -337,8 +340,10 @@ void RegisterChromeWebUIConfigs() {
    map.AddWebUIConfig(std::make_unique<WebRtcLogsUIConfig>());
    map.AddWebUIConfig(std::make_unique<RegionalCapabilitiesInternalsUIConfig>());
  #if BUILDFLAG(ENABLE_WEBUI_NTP)
@@ -398,12 +399,13 @@ index 4503ab6e34..1945847010 100644
    map.AddWebUIConfig(std::make_unique<CustomizeChromeUIConfig>());
  #endif  // BUILDFLAG(ENABLE_WEBUI_NTP)
  
-@@ -397,7 +401,7 @@ void RegisterChromeWebUIConfigs() {
+@@ -397,7 +402,8 @@ void RegisterChromeWebUIConfigs() {
  #if BUILDFLAG(ENABLE_WEBUI_NTP)
    map.AddWebUIConfig(std::make_unique<NewTabFooterUIConfig>());
  #endif  // BUILDFLAG(ENABLE_WEBUI_NTP)
 -  map.AddWebUIConfig(std::make_unique<NewTabUIConfig>());
 +  map.AddWebUIConfig(avero::CreateIncognitoNewTabUIConfig());
++  map.AddWebUIConfig(avero::CreatePreviewUIConfig());
    map.AddWebUIConfig(std::make_unique<OmniboxEverywhereUIConfig>());
    map.AddWebUIConfig(std::make_unique<OmniboxPopupUIConfig>());
    map.AddWebUIConfig(std::make_unique<OrganizerPanelUIConfig>());

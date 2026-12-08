@@ -20,6 +20,8 @@ source_set("avero") {
     "avero_browser.h",
     "avero_newtab_ui.cc",
     "avero_newtab_ui.h",
+    "avero_preview.cc",
+    "avero_preview.h",
   ]
 
   public_deps = [
@@ -37,7 +39,12 @@ source_set("avero") {
     "//net",
     "//services/network/public/cpp",
     "//services/network/public/mojom",
+    "//skia",
+    "//third_party/pdfium",
     "//ui/base",
+    "//ui/gfx",
+    "//ui/gfx/codec",
+    "//ui/gfx/geometry",
     "//url",
   ]
 }

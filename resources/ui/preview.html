@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Предпросмотр — Avero</title>
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="stylesheet" href="preview.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="tb-left">
+      <img class="brand-ico" src="icon.png" alt="" width="20" height="20">
+      <span id="ext-badge" class="ext-badge">FILE</span>
+      <div class="file-meta">
+        <div id="file-name" class="file-name" title="">Загрузка файла…</div>
+        <div id="file-sub" class="file-sub">Локальный предпросмотр Avero</div>
+      </div>
+    </div>
+
+    <div id="tb-tools" class="tb-tools" hidden>
+      <!-- PDF controls -->
+      <div id="pdf-tools" class="tool-group" hidden>
+        <button type="button" id="pdf-zoom-out" class="icon-btn" title="Уменьшить">−</button>
+        <span id="pdf-zoom-val" class="zoom-val">100%</span>
+        <button type="button" id="pdf-zoom-in" class="icon-btn" title="Увеличить">+</button>
+        <button type="button" id="pdf-rotate" class="icon-btn" title="Повернуть на 90°">↻</button>
+        <span id="pdf-page-ind" class="page-ind">1 / 1</span>
+      </div>
+      <!-- Table search -->
+      <div id="table-tools" class="tool-group" hidden>
+        <input id="table-search" class="search-inp" type="search" placeholder="Поиск по таблице…" autocomplete="off">
+        <span id="table-count" class="page-ind"></span>
+      </div>
+      <!-- Slides counter -->
+      <div id="slide-tools" class="tool-group" hidden>
+        <span id="slide-count" class="page-ind"></span>
+      </div>
+    </div>
+
+    <div class="tb-actions">
+      <button type="button" id="btn-original" class="btn btn-ghost" title="Открыть исходный файл напрямую">Оригинал</button>
+      <button type="button" id="btn-print" class="btn btn-ghost" title="Печать (Ctrl+P)">Печать</button>
+      <button type="button" id="btn-download" class="btn btn-primary">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <span>Скачать файл</span>
+      </button>
+    </div>
+  </header>
+
+  <section id="dl-banner" class="dl-banner" role="region" aria-label="Предложение скачать файл">
+    <div class="dl-banner-text">
+      <span class="dl-dot" aria-hidden="true"></span>
+      <span id="dl-banner-msg">Файл открыт в локальном предпросмотре Avero (без отправки в облако). Хотите скачать его на компьютер?</span>
+    </div>
+    <div class="dl-banner-actions">
+      <button type="button" id="banner-download" class="btn btn-accent btn-sm">Скачать файл</button>
+      <button type="button" id="banner-reveal" class="btn btn-ghost btn-sm" hidden>Показать в папке</button>
+      <button type="button" id="banner-close" class="icon-btn icon-sm" title="Скрыть панель" aria-label="Скрыть">×</button>
+    </div>
+  </section>
+
+  <main id="stage" class="stage">
+    <div id="loading" class="state-card">
+      <div class="spinner" aria-hidden="true"></div>
+      <div class="state-title">Загружаю файл для предпросмотра…</div>
+      <div class="state-sub">Обработка выполняется локально на вашем устройстве</div>
+    </div>
+  </main>
+
+  <footer id="sheet-bar" class="sheet-bar" hidden></footer>
+
+  <div id="toast" class="toast" hidden role="status" aria-live="polite">
+    <span id="toast-msg"></span>
+    <button type="button" id="toast-reveal" class="btn btn-ghost btn-sm" hidden>Показать в папке</button>
+  </div>
+
+  <script src="preview.js"></script>
+</body>
+</html>

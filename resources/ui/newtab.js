@@ -21,6 +21,7 @@ const UI_DEFAULTS = {
   ntpIpPos: 'bottom-left',
   ntpIpFormat: 'full',
   ntpKeepLastTab: true,
+  ntpFilePreview: true,
   ntpTileSize: 'normal',
   ntpRadius: 'round',
   ntpGlass: true,
@@ -478,6 +479,7 @@ function applyAllUi() {
   // Внешний IP и поведение последней вкладки
   renderIpBadge();
   $('opt-keep-last-tab').checked = Boolean(v('ntpKeepLastTab'));
+  $('opt-file-preview').checked = Boolean(v('ntpFilePreview'));
 
   // Поисковик (только DuckDuckGo + нативная тема Avero)
   const themeSearch = Boolean(v('ntpThemeSearch'));
@@ -1037,6 +1039,7 @@ $('opt-clock-sec').addEventListener('change', (e) => saveUi({ ntpClockSeconds: e
 $('opt-clock-blink').addEventListener('change', (e) => saveUi({ ntpClockBlink: e.target.checked }));
 $('opt-clock-week').addEventListener('change', (e) => saveUi({ ntpClockWeek: e.target.checked }));
 $('opt-keep-last-tab').addEventListener('change', (e) => saveUi({ ntpKeepLastTab: e.target.checked }));
+$('opt-file-preview').addEventListener('change', (e) => saveUi({ ntpFilePreview: e.target.checked }));
 $('priv-show-ip').addEventListener('change', (e) => {
   const on = e.target.checked;
   if (!on) ipState = { loading: false, fetched: false, ok: false, ip: '', country: '', country_code: '' };

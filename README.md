@@ -2,7 +2,7 @@
 
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-0078D6?style=flat-square)
 ![Engine](https://img.shields.io/badge/engine-Chromium%20159-5b6cff?style=flat-square)
-![Version](https://img.shields.io/badge/version-1.1.0-2ecc71?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.1.1-2ecc71?style=flat-square)
 ![License](https://img.shields.io/badge/license-BSD--3--Clause-lightgrey?style=flat-square)
 
 Минималистичный приватный браузер для Windows на собственном форке **Chromium 159** с поддержкой современных видеокодеков (**H.264**, **AAC**, **Widevine DRM**), единым нативным интерфейсом и встроенной защитой приватности на уровне движка.
