@@ -151,6 +151,23 @@ Copy-Item -Force "$Repo\VERSION" "$Dest\avero_ui\version.txt"
 Copy-Item -Recurse $ubol "$Dest\avero_ubol"
 Copy-Item -Force "$Repo\resources\THIRD_PARTY_NOTICES.txt" "$Dest\THIRD_PARTY_NOTICES.txt"
 
+# Собираем лёгкий нативный MCP-переходник (avero-mcp.exe, без зависимостей)
+$mcpSrc = "$Repo\tools\avero-mcp\avero_mcp.cpp"
+if (Test-Path $mcpSrc) {
+  Write-Host "==> Собираю avero-mcp.exe" -ForegroundColor Cyan
+  $mcpOutDir = "$Dest\avero-mcp"
+  New-Item -ItemType Directory -Force -Path $mcpOutDir | Out-Null
+  $vswhereMcp = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+  $vsMcp = & $vswhereMcp -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+  $vcvars = Join-Path $vsMcp "VC\Auxiliary\Build\vcvars64.bat"
+  $mcpExe = Join-Path $mcpOutDir "avero-mcp.exe"
+  $mcpObj = Join-Path "$Root\tmp" "avero_mcp.obj"
+  cmd.exe /c "`"$vcvars`" >nul && cl.exe /nologo /O2 /EHsc /std:c++17 /MT `"$mcpSrc`" /Fo`"$mcpObj`" winhttp.lib /Fe:`"$mcpExe`""
+  if ($LASTEXITCODE -ne 0 -or -not (Test-Path $mcpExe)) {
+    throw "Не удалось собрать avero-mcp.exe"
+  }
+}
+
 python "$Repo\tools\brand_paks.py" "$Dest\locales"
 if ($LASTEXITCODE -ne 0) { throw "Ошибка brand_paks.py" }
 

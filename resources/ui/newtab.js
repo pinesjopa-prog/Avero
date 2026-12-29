@@ -1327,6 +1327,91 @@ $('cfg-import').addEventListener('change', async (e) => {
   }
 });
 
+// ---------- Мост для ИИ-агентов (MCP) ----------
+let bridgeState = null;
+
+function renderBridge() {
+  const b = bridgeState;
+  const enabled = !!(b && b.enabled);
+  $('bridge-enabled').checked = enabled;
+  $('bridge-panel').hidden = !enabled;
+  if (!b) return;
+  const dot = $('bridge-dot');
+  const st = $('bridge-status');
+  if (b.connected) {
+    dot.style.background = '#3fd47e';
+    st.textContent = 'Агент подключён';
+  } else if (b.running) {
+    dot.style.background = '#f0b849';
+    st.textContent = 'Ожидает агента';
+  } else {
+    dot.style.background = '#7b8298';
+    st.textContent = 'Отключён';
+  }
+  const scope = b.scope === 'active' ? 'active' : 'all';
+  for (const btn of $('bridge-scope').querySelectorAll('button')) {
+    btn.setAttribute('aria-checked', String(btn.dataset.value === scope));
+  }
+  $('bridge-token').value = b.token || '';
+}
+
+async function setBridge(patch, okMsg) {
+  try {
+    bridgeState = await callBrowser('bridge', patch);
+    renderBridge();
+    if (okMsg) status(okMsg);
+  } catch {
+    status('Не удалось обновить мост');
+  }
+}
+
+$('bridge-enabled').addEventListener('change', (e) => {
+  setBridge({ enabled: e.target.checked }, e.target.checked ? 'Мост включён' : 'Мост выключен');
+});
+for (const btn of $('bridge-scope').querySelectorAll('button')) {
+  btn.addEventListener('click', () => setBridge({ scope: btn.dataset.value }));
+}
+$('bridge-disconnect').addEventListener('click', () => {
+  setBridge({ disconnect: true }, 'Агент отключён, токен обновлён');
+});
+$('bridge-regen-token').addEventListener('click', () => {
+  setBridge({ regenerate_token: true }, 'Новый токен создан');
+});
+$('bridge-toggle-token').addEventListener('click', () => {
+  const input = $('bridge-token');
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  $('bridge-toggle-token').textContent = show ? 'Скрыть' : 'Показать';
+});
+$('bridge-copy-token').addEventListener('click', async () => {
+  const tok = bridgeState && bridgeState.token ? bridgeState.token : '';
+  if (!tok) return;
+  try {
+    await navigator.clipboard.writeText(tok);
+    status('Токен скопирован');
+  } catch {
+    status('Не удалось скопировать');
+  }
+});
+$('bridge-copy-mcp').addEventListener('click', async () => {
+  if (!bridgeState || !bridgeState.token) return;
+  const cfg = {
+    'avero-browser': {
+      command: bridgeState.mcp_exe_path || 'avero-mcp\\avero-mcp.exe',
+      env: {
+        AVERO_TOKEN: bridgeState.token,
+        AVERO_PORT: String(bridgeState.port || 18472),
+      },
+    },
+  };
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(cfg, null, 2));
+    status('Конфиг MCP скопирован');
+  } catch {
+    status('Не удалось скопировать');
+  }
+});
+
 // Синхронизация между открытыми новыми вкладками
 if (syncChannel) {
   syncChannel.onmessage = (e) => {
@@ -1378,6 +1463,8 @@ averoApplyPalette({
   renderEconomy();
   privacy = state.privacy && 'strip_tracking' in state.privacy ? state.privacy : null;
   renderPrivacy();
+  bridgeState = state.bridge && 'enabled' in state.bridge ? state.bridge : null;
+  renderBridge();
   if (state.fonts) renderFonts(state.fonts);
   if (state.ui && typeof state.ui === 'object') {
     uiState = { ...UI_DEFAULTS, ...state.ui };

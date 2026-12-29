@@ -2,6 +2,17 @@
 
 Все значимые изменения в браузере Avero. Проект следует схеме версионирования [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] — 2026-12-29
+
+Нативный мост для ИИ-агентов (**MCP**) — без расширений, Python и Node.js.
+
+### Новое
+- **Нативный C++ мост внутри Avero (`avero_agent_bridge`):** выключен по умолчанию (0 потоков, 0 сокетов, 0 МБ лишней памяти). При включении поднимает локальный сервер строго на `127.0.0.1` с проверкой `Bearer`-токена, запретом `Origin` и проверкой `Host` (защита от CSRF / DNS-rebinding).
+- **Жёсткая изоляция приватности:** окна Инкогнито, `chrome://settings/passwords`, `chrome://password-manager`, `chrome://wallet`, `chrome://flags` и `javascript:` всегда недоступны для моста. Поддерживается режим «Только активная вкладка».
+- **Беззависимый `avero-mcp.exe` (C++17 + WinHTTP):** поставляется в папке `avero-mcp\` вместе с браузером и подключает любой MCP-клиент (Antigravity, Claude Desktop, Claude Code, Cursor и др.) напрямую к Avero по stdio JSON-RPC 2.0.
+- **Управление в Настройках Avero → Браузер:** тумблер включения, статус подключения, выбор области («Все вкладки» / «Только активная»), показ/копирование/сброс токена, кнопка «Отключить» и **«Скопировать конфиг MCP»**.
+- **Инструменты MCP:** `avero_list_tabs`, `avero_open_tab`, `avero_close_tab`, `avero_activate_tab`, `avero_navigate`, `avero_reload`, `avero_get_page_content`, `avero_click`, `avero_type`, `avero_eval_js`, `avero_screenshot`, `avero_cdp`, `avero_get_settings`.
+
 ## [1.1.1] — 2026-12-09
 
 Встроенный локальный предпросмотр файлов в отдельном окне (`chrome://avero-preview`).

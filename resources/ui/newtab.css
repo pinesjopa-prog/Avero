@@ -578,3 +578,44 @@ body.on-dark #ui-btn:hover { background: rgb(255 255 255 / .28); }
 .btn-sm { padding: 5px 11px; font-size: 12px; border-radius: 7px; }
 .btn-secondary { border: 1px solid var(--border); background: var(--surface); color: var(--text); }
 .btn-primary { border: 0; background: var(--accent); color: var(--bg); font-weight: 600; }
+
+.bridge-status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.bridge-status-row #bridge-status {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+}
+.bridge-note {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.bridge-token-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.bridge-token-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+.bridge-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}

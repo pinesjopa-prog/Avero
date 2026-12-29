@@ -377,6 +377,37 @@
           </label>
         </div>
 
+        <div class="ui-group" id="bridge-group">
+          <div class="ui-title">Мост для ИИ-агентов (MCP)</div>
+          <label class="ui-switch">
+            <span>Включить локальный мост<small>Только 127.0.0.1 с токеном. По умолчанию выкл.</small></span>
+            <input type="checkbox" id="bridge-enabled">
+          </label>
+          <div id="bridge-panel" hidden>
+            <div class="bridge-status-row">
+              <span class="priv-dot" id="bridge-dot" aria-hidden="true"></span>
+              <span id="bridge-status">Ожидает агента</span>
+              <button type="button" id="bridge-disconnect" class="btn-secondary btn-sm">Отключить</button>
+            </div>
+            <div class="ui-sub">Доступ</div>
+            <div class="segmented" id="bridge-scope" role="radiogroup" aria-label="Доступ агента">
+              <button type="button" data-value="all" role="radio">Все вкладки</button>
+              <button type="button" data-value="active" role="radio">Только активная</button>
+            </div>
+            <div class="bridge-note">Инкогнито и пароли всегда изолированы</div>
+            <div class="ui-sub">Токен доступа</div>
+            <div class="bridge-token-row">
+              <input type="password" id="bridge-token" readonly spellcheck="false" aria-label="Токен моста">
+              <button type="button" id="bridge-toggle-token" class="btn-secondary btn-sm">Показать</button>
+              <button type="button" id="bridge-copy-token" class="btn-secondary btn-sm">Копия</button>
+            </div>
+            <div class="bridge-actions">
+              <button type="button" id="bridge-copy-mcp" class="btn-primary btn-sm">Скопировать конфиг MCP</button>
+              <button type="button" id="bridge-regen-token" class="btn-secondary btn-sm">Новый токен</button>
+            </div>
+          </div>
+        </div>
+
         <div class="ui-group">
           <div class="ui-title">О браузере и резервная копия</div>
           <div class="about-card">

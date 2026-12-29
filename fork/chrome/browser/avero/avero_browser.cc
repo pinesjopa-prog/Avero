@@ -1,3 +1,4 @@
+#include "chrome/browser/avero/avero_agent_bridge.h"
 #include "chrome/browser/avero/avero_browser.h"
 #include "chrome/browser/avero/avero_preview.h"
 
@@ -879,6 +880,7 @@ std::string FullStateJson(Profile* profile, base::DictValue appearance) {
   // Font list is fetched lazily when the user opens the Browser settings tab
   // to avoid expensive Win32 GDI font enumeration on every New Tab load.
   appearance.Set("fonts", ReadFontsDict(profile, /*include_list=*/false));
+  appearance.Set("bridge", ReadAgentBridgeDict(profile));
   appearance.Set("ddg_theme_query", GetDuckDuckGoThemeQuery());
   return base::WriteJson(appearance).value_or("{}");
 }
@@ -949,6 +951,7 @@ void InitProfile(Profile* profile) {
   SetDefaultSearchDuckDuckGo(profile->GetPrefs());
   ApplyPrivacyDefaults(profile);
   ApplyEconomyDefaults(profile);
+  InitAgentBridge(profile);
 
 #if BUILDFLAG(IS_WIN)
   // Ensure Google Profile.ico exists and is generated from the Avero icon.
@@ -1002,6 +1005,10 @@ std::string HandleSettingsCall(Profile* profile,
   if (path == "privacy") {
     base::DictValue priv = UpdatePrivacyDict(profile, json_body);
     return base::WriteJson(priv).value_or("{}");
+  }
+  if (path == "bridge") {
+    base::DictValue bridge = UpdateAgentBridgeDict(profile, json_body);
+    return base::WriteJson(bridge).value_or("{}");
   }
   if (path == "restart") {
     content::GetUIThreadTaskRunner({})->PostTask(

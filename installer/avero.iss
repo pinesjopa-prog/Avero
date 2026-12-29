@@ -60,6 +60,7 @@ Name: "desktopicon"; Description: "Значок на рабочем столе";
 Type: filesandordirs; Name: "{app}\avero_ext"
 Type: filesandordirs; Name: "{app}\avero_ui"
 Type: filesandordirs; Name: "{app}\avero_ubol"
+Type: filesandordirs; Name: "{app}\avero-mcp"
 Type: filesandordirs; Name: "{app}\locales"
 Type: filesandordirs; Name: "{app}\licenses"
 Type: filesandordirs; Name: "{app}\MEIPreload"
