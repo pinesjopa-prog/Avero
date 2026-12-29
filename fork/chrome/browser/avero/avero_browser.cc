@@ -33,12 +33,15 @@
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/thread_pool.h"
 #include "base/time/time.h"
+#include "base/timer/timer.h"
 #include "base/values.h"
 #include "build/build_config.h"
 #include "chrome/browser/avero/avero_startup.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/lifetime/application_lifetime.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
 #if BUILDFLAG(IS_WIN)
 #include <shlobj.h>
 #include <windows.h>
@@ -50,8 +53,11 @@
 #include "chrome/browser/themes/theme_service_factory.h"
 #include "components/prefs/pref_service.h"
 #include "content/public/browser/browser_thread.h"
+#include "content/public/browser/browsing_data_filter_builder.h"
+#include "content/public/browser/browsing_data_remover.h"
 #include "content/public/browser/devtools_agent_host.h"
 #include "content/public/browser/devtools_agent_host_client.h"
+#include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/navigation_throttle.h"
 #include "content/public/browser/navigation_throttle_registry.h"
@@ -59,6 +65,8 @@
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/site_instance.h"
 #include "content/public/browser/web_contents.h"
+#include "net/base/registry_controlled_domains/registry_controlled_domain.h"
+#include "ui/base/base_window.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/base/window_open_disposition.h"
 #include "url/gurl.h"
@@ -953,6 +961,42 @@ void InitProfile(Profile* profile) {
   ApplyEconomyDefaults(profile);
   InitAgentBridge(profile);
 
+  // Periodically check if all normal windows are minimized and trim unused
+  // working-set RAM back to Windows.
+  static bool s_ram_timer_started = false;
+  if (!s_ram_timer_started) {
+    s_ram_timer_started = true;
+    static base::NoDestructor<base::RepeatingTimer> s_ram_timer;
+    s_ram_timer->Start(FROM_HERE, base::Seconds(30), base::BindRepeating([]() {
+      static bool s_was_all_minimized = false;
+      int normal_count = 0;
+      int minimized_count = 0;
+      ForEachCurrentBrowserWindowInterfaceOrderedByActivation(
+          [&](BrowserWindowInterface* browser) {
+            if (!browser || browser->IsDeleteScheduled()) {
+              return true;
+            }
+            if (browser->GetType() != BrowserWindowInterface::TYPE_NORMAL) {
+              return true;
+            }
+            ++normal_count;
+            if (browser->GetWindow() && browser->GetWindow()->IsMinimized()) {
+              ++minimized_count;
+            }
+            return true;
+          });
+      const bool all_min = (normal_count > 0 && minimized_count == normal_count);
+      if (all_min && !s_was_all_minimized) {
+#if BUILDFLAG(IS_WIN)
+        ::SetProcessWorkingSetSize(::GetCurrentProcess(),
+                                   static_cast<SIZE_T>(-1),
+                                   static_cast<SIZE_T>(-1));
+#endif
+      }
+      s_was_all_minimized = all_min;
+    }));
+  }
+
 #if BUILDFLAG(IS_WIN)
   // Ensure Google Profile.ico exists and is generated from the Avero icon.
   constexpr int kIconVersion = 1;
@@ -1230,6 +1274,44 @@ void CaptureScreenshot(content::WebContents* web_contents, bool full_page) {
     return;
   }
   new AveroScreenshotClient(web_contents, full_page);
+}
+
+void BurnSiteData(content::WebContents* web_contents) {
+  if (!web_contents) {
+    return;
+  }
+  const GURL url = web_contents->GetLastCommittedURL();
+  if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS()) {
+    return;
+  }
+  std::string domain =
+      net::registry_controlled_domains::GetDomainAndRegistry(
+          url, net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES);
+  if (domain.empty()) {
+    domain = std::string(url.host());
+  }
+  if (domain.empty()) {
+    return;
+  }
+  Profile* profile =
+      Profile::FromBrowserContext(web_contents->GetBrowserContext());
+  if (!profile) {
+    return;
+  }
+  auto filter = content::BrowsingDataFilterBuilder::Create(
+      content::BrowsingDataFilterBuilder::Mode::kDelete);
+  filter->AddRegisterableDomain(domain);
+  profile->GetBrowsingDataRemover()->RemoveWithFilter(
+      base::Time(), base::Time::Max(),
+      content::BrowsingDataRemover::DATA_TYPE_COOKIES |
+          content::BrowsingDataRemover::DATA_TYPE_DOM_STORAGE |
+          content::BrowsingDataRemover::DATA_TYPE_CACHE,
+      content::BrowsingDataRemover::ORIGIN_TYPE_UNPROTECTED_WEB,
+      std::move(filter));
+  web_contents->GetController().Reload(content::ReloadType::BYPASSING_CACHE,
+                                       false);
+  ShowPageToast(web_contents->GetWeakPtr(),
+                "Данные " + domain + " сожжены");
 }
 
 }  // namespace avero

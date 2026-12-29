@@ -20,6 +20,7 @@ namespace avero {
 inline constexpr int kCommandTogglePiP = 59001;
 inline constexpr int kCommandScreenshotVisible = 59002;
 inline constexpr int kCommandScreenshotFull = 59003;
+inline constexpr int kCommandBurnSiteData = 59004;
 
 // Applies one-time Avero defaults (DuckDuckGo, privacy, economy) and theme
 // color scheme for the given profile.
@@ -43,6 +44,10 @@ void TogglePictureInPicture(content::WebContents* web_contents);
 // Captures a PNG screenshot of the visible area or the entire page and saves
 // it into the user's Downloads folder with a toast notification.
 void CaptureScreenshot(content::WebContents* web_contents, bool full_page);
+
+// Deletes cookies, DOM storage, and HTTP cache strictly for the active tab's
+// registrable domain, then reloads the tab bypassing cache.
+void BurnSiteData(content::WebContents* web_contents);
 
 // Handles a native WebUI settings IPC call (get, set, ui, bg-image, fonts,
 // economy, privacy, restart) and returns a JSON string.

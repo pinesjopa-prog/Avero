@@ -54,7 +54,9 @@ source_set("avero") {
   if (is_win) {
     libs = [
       "advapi32.lib",
+      "bcrypt.lib",
       "crypt32.lib",
+      "shell32.lib",
       "ws2_32.lib",
     ]
   }

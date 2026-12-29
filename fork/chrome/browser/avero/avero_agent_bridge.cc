@@ -17,6 +17,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <deque>
 #include <map>
 #include <memory>
 #include <optional>
@@ -44,6 +45,7 @@
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/strings/string_view_util.h"
+#include "base/strings/stringprintf.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/synchronization/lock.h"
 #include "base/synchronization/waitable_event.h"
@@ -75,6 +77,14 @@ constexpr int kDefaultPort = 18472;
 constexpr size_t kMaxRequestBodyBytes = 4 * 1024 * 1024;  // 4 MB
 constexpr int kRpcTimeoutSeconds = 25;
 constexpr int64_t kConnectedWindowMs = 60 * 1000;
+constexpr size_t kMaxActionLogEntries = 20;
+
+struct ActionLogEntry {
+  std::string time;
+  std::string method;
+  std::string detail;
+  bool ok = true;
+};
 
 struct BridgeState {
   base::Lock lock;
@@ -82,6 +92,8 @@ struct BridgeState {
   int port = kDefaultPort;
   std::string scope = "active";  // "active" (default, safer) | "all"
   std::string token;
+  std::vector<std::string> blocked_domains;
+  std::deque<ActionLogEntry> action_log;
   base::FilePath profile_dir;
   base::WeakPtr<Profile> profile;
 
@@ -220,6 +232,63 @@ void RestrictFileToCurrentUser(const base::FilePath& path) {
 }
 #endif
 
+std::string NormalizeDomain(std::string s) {
+  s = std::string(base::TrimWhitespaceASCII(s, base::TRIM_ALL));
+  for (std::string_view scheme : {"https://", "http://"}) {
+    if (base::StartsWith(s, scheme, base::CompareCase::INSENSITIVE_ASCII)) {
+      s = s.substr(scheme.size());
+    }
+  }
+  const size_t cut = s.find_first_of("/?#");
+  if (cut != std::string::npos) {
+    s = s.substr(0, cut);
+  }
+  if (base::StartsWith(s, "www.", base::CompareCase::INSENSITIVE_ASCII)) {
+    s = s.substr(4);
+  }
+  return base::ToLowerASCII(s);
+}
+
+bool IsDomainBlockedLocked(const BridgeState& st, const GURL& url) {
+  if (!url.is_valid() || st.blocked_domains.empty()) {
+    return false;
+  }
+  const std::string host = base::ToLowerASCII(url.host());
+  if (host.empty()) {
+    return false;
+  }
+  for (const std::string& b : st.blocked_domains) {
+    if (host == b || base::EndsWith(host, "." + b)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool IsDomainBlocked(const GURL& url) {
+  BridgeState& st = GetState();
+  base::AutoLock lock(st.lock);
+  return IsDomainBlockedLocked(st, url);
+}
+
+void RecordActionLog(const std::string& method,
+                     const std::string& detail,
+                     bool ok) {
+  if (method == "ping" || method == "get_settings") {
+    return;
+  }
+  base::Time::Exploded ex;
+  base::Time::Now().LocalExplode(&ex);
+  std::string ts = base::StringPrintf("%02d:%02d:%02d", ex.hour, ex.minute,
+                                      ex.second);
+  BridgeState& st = GetState();
+  base::AutoLock lock(st.lock);
+  st.action_log.push_front({std::move(ts), method, detail, ok});
+  while (st.action_log.size() > kMaxActionLogEntries) {
+    st.action_log.pop_back();
+  }
+}
+
 void SaveConfigLocked(const BridgeState& st) {
   if (st.profile_dir.empty()) {
     return;
@@ -228,6 +297,11 @@ void SaveConfigLocked(const BridgeState& st) {
   d.Set("enabled", st.enabled);
   d.Set("port", st.port);
   d.Set("scope", st.scope);
+  base::ListValue blocked;
+  for (const std::string& dom : st.blocked_domains) {
+    blocked.Append(dom);
+  }
+  d.Set("blocked_domains", std::move(blocked));
 #if BUILDFLAG(IS_WIN)
   d.Set("token_dpapi", ProtectTokenDpapi(st.token));
 #else
@@ -264,6 +338,17 @@ void LoadConfigLocked(BridgeState& st, Profile* profile) {
     st.scope = (*scope == "all") ? "all" : "active";
   } else {
     st.scope = "active";
+  }
+  st.blocked_domains.clear();
+  if (const base::ListValue* blocked = d->FindList("blocked_domains")) {
+    for (const base::Value& item : *blocked) {
+      if (item.is_string()) {
+        std::string dom = NormalizeDomain(item.GetString());
+        if (!dom.empty()) {
+          st.blocked_domains.push_back(std::move(dom));
+        }
+      }
+    }
   }
   bool migrate_dpapi = false;
 #if BUILDFLAG(IS_WIN)
@@ -409,7 +494,7 @@ std::vector<TabLookupResult> CollectAllowedTabs(const std::string& scope) {
           if (!got_active_window && active_idx >= 0 &&
               active_idx < strip->count()) {
             content::WebContents* wc = strip->GetWebContentsAt(active_idx);
-            if (wc) {
+            if (wc && !IsDomainBlocked(wc->GetLastCommittedURL())) {
               out.push_back({browser, wc, active_idx, true});
               got_active_window = true;
             }
@@ -418,7 +503,7 @@ std::vector<TabLookupResult> CollectAllowedTabs(const std::string& scope) {
         }
         for (int i = 0; i < strip->count(); ++i) {
           content::WebContents* wc = strip->GetWebContentsAt(i);
-          if (wc) {
+          if (wc && !IsDomainBlocked(wc->GetLastCommittedURL())) {
             out.push_back({browser, wc, i, i == active_idx});
           }
         }
@@ -633,7 +718,7 @@ void ExecuteRpcOnUiThread(const std::string& method,
     auto tabs = CollectAllowedTabs(scope);
     base::DictValue d;
     d.Set("ok", true);
-    d.Set("version", "1.2.1");
+    d.Set("version", "1.3.0");
     d.Set("scope", scope);
     d.Set("tab_count", static_cast<int>(tabs.size()));
     finish(base::WriteJson(d).value_or("{\"ok\":true}"));
@@ -670,7 +755,8 @@ void ExecuteRpcOnUiThread(const std::string& method,
     if (!url.is_valid()) {
       url = GURL("https://" + *url_str);
     }
-    if (!url.is_valid() || IsSensitiveUrl(url)) {
+    if (!url.is_valid() || IsSensitiveUrl(url) || IsDomainBlocked(url)) {
+      RecordActionLog(method, url.spec(), false);
       finish(MakeErrorJson("URL is invalid or blocked"));
       return;
     }
@@ -751,7 +837,8 @@ void ExecuteRpcOnUiThread(const std::string& method,
     if (!url.is_valid()) {
       url = GURL("https://" + *url_str);
     }
-    if (!url.is_valid() || IsSensitiveUrl(url)) {
+    if (!url.is_valid() || IsSensitiveUrl(url) || IsDomainBlocked(url)) {
+      RecordActionLog(method, url.spec(), false);
       finish(MakeErrorJson("URL is invalid or blocked"));
       return;
     }
@@ -774,10 +861,19 @@ void ExecuteRpcOnUiThread(const std::string& method,
     return;
   }
 
-  if (IsSensitiveUrl(target.web_contents->GetLastCommittedURL())) {
-    finish(MakeErrorJson("Access to this sensitive page is blocked"));
+  if (IsSensitiveUrl(target.web_contents->GetLastCommittedURL()) ||
+      IsDomainBlocked(target.web_contents->GetLastCommittedURL())) {
+    RecordActionLog(method, target.web_contents->GetLastCommittedURL().spec(),
+                    false);
+    finish(MakeErrorJson("Access to this page is blocked"));
     return;
   }
+  RecordActionLog(
+      method,
+      target.web_contents->GetLastCommittedURL().host().empty()
+          ? target.web_contents->GetLastCommittedURL().spec()
+          : std::string(target.web_contents->GetLastCommittedURL().host()),
+      true);
 
   auto eval_transform = [](const base::DictValue& msg) -> std::string {
     if (const base::DictValue* err = msg.FindDict("error")) {
@@ -1250,6 +1346,21 @@ base::DictValue ReadAgentBridgeDict(Profile* profile) {
           static_cast<double>(st.commands_count.load(std::memory_order_relaxed)));
     d.Set("last_activity_ms", static_cast<double>(last_ms));
     d.Set("mcp_exe_path", GetMcpExePath());
+    base::ListValue blocked;
+    for (const std::string& dom : st.blocked_domains) {
+      blocked.Append(dom);
+    }
+    d.Set("blocked_domains", std::move(blocked));
+    base::ListValue log_list;
+    for (const ActionLogEntry& e : st.action_log) {
+      base::DictValue item;
+      item.Set("time", e.time);
+      item.Set("method", e.method);
+      item.Set("detail", e.detail);
+      item.Set("ok", e.ok);
+      log_list.Append(std::move(item));
+    }
+    d.Set("log", std::move(log_list));
   }
   return d;
 }
@@ -1288,6 +1399,20 @@ base::DictValue UpdateAgentBridgeDict(Profile* profile,
     }
     if (const std::string* scope = in->FindString("scope")) {
       st.scope = (*scope == "all") ? "all" : "active";
+    }
+    if (const base::ListValue* blocked = in->FindList("blocked_domains")) {
+      st.blocked_domains.clear();
+      for (const base::Value& item : *blocked) {
+        if (item.is_string()) {
+          std::string dom = NormalizeDomain(item.GetString());
+          if (!dom.empty()) {
+            st.blocked_domains.push_back(std::move(dom));
+          }
+        }
+      }
+    }
+    if (in->FindBool("clear_log").value_or(false)) {
+      st.action_log.clear();
     }
     if (in->FindBool("regenerate_token").value_or(false)) {
       st.token = GenerateToken();

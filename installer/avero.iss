@@ -45,7 +45,7 @@ Compression=lzma2/ultra64
 SolidCompression=yes
 ; Закрыть запущенный Avero перед обновлением.
 CloseApplications=yes
-RestartApplications=no
+RestartApplications=yes
 ChangesAssociations=yes
 
 [Languages]
@@ -151,7 +151,7 @@ Root: HKA; Subkey: "Software\Classes\.html\OpenWithProgids"; ValueType: string; 
 Root: HKA; Subkey: "Software\Classes\.pdf\OpenWithProgids"; ValueType: string; ValueName: "AveroHTML"; ValueData: ""; Flags: uninsdeletevalue
 
 [Run]
-Filename: "{app}\Avero.exe"; Description: "Запустить Avero"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Avero.exe"; Description: "Запустить Avero"; Flags: nowait postinstall
 ; Windows не разрешает программам самим становиться браузером по умолчанию —
 ; открываем нужную страницу параметров, там достаточно одного нажатия.
 Filename: "ms-settings:defaultapps?registeredAppUser=Avero"; Description: "Сделать Avero браузером по умолчанию"; Flags: shellexec nowait postinstall skipifsilent unchecked

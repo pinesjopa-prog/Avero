@@ -336,9 +336,23 @@ void ApplyPrivacyAndEconomySwitches(base::CommandLine* command_line) {
       "InterestFeedContentSuggestions,Translate,"
       "AutofillServerCommunication,PrivacySandboxSettings4,"
       "BrowsingTopics,Fledge,AttributionReportingCrossAppWeb,"
-      "NetworkTimeServiceQuerying,NtpFooter";
+      "NetworkTimeServiceQuerying,NtpFooter,"
+      "Prerender2,Prerender2FallbackPrefetchSpecRules,"
+      "NavigationPredictor,SpeculationRulesPrefetchFuture";
   command_line->RemoveSwitch("disable-features");
   command_line->AppendSwitchASCII("disable-features", features);
+
+  // Resource economy: limit BackForwardCache to 1-2 pages and throttle
+  // background timers aggressively after 60s without breaking audio/WebSockets.
+  std::string enabled = command_line->GetSwitchValueASCII("enable-features");
+  if (!enabled.empty()) {
+    enabled += ",";
+  }
+  enabled +=
+      "BackForwardCache:cache_size/2/foreground_cache_size/1,"
+      "IntensiveWakeUpThrottling:grace_period_seconds/60";
+  command_line->RemoveSwitch("enable-features");
+  command_line->AppendSwitchASCII("enable-features", enabled);
 }
 
 }  // namespace

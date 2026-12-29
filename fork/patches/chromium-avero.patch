@@ -32,6 +32,30 @@ index 2a95c14be1..c9006e2cb3 100644
  #if BUILDFLAG(IS_WIN)
    if (is_browser) {
      CHECK(!command_line.HasSwitch(switches::kChildModuleVersion));
+diff --git a/chrome/app/theme/chromium/BRANDING b/chrome/app/theme/chromium/BRANDING
+index f8363d5b29..c83072a0dd 100644
+--- a/chrome/app/theme/chromium/BRANDING
++++ b/chrome/app/theme/chromium/BRANDING
+@@ -1,10 +1,10 @@
+-COMPANY_FULLNAME=The Chromium Authors
+-COMPANY_SHORTNAME=The Chromium Authors
+-PRODUCT_FULLNAME=Chromium
+-PRODUCT_SHORTNAME=Chromium
+-PRODUCT_INSTALLER_FULLNAME=Chromium Installer
+-PRODUCT_INSTALLER_SHORTNAME=Chromium Installer
+-COPYRIGHT=Copyright @LASTCHANGE_YEAR@ The Chromium Authors. All rights reserved.
+-MAC_BUNDLE_ID=org.chromium.Chromium
+-MAC_CREATOR_CODE=Cr24
++COMPANY_FULLNAME=Avero
++COMPANY_SHORTNAME=Avero
++PRODUCT_FULLNAME=Avero
++PRODUCT_SHORTNAME=Avero
++PRODUCT_INSTALLER_FULLNAME=Avero Installer
++PRODUCT_INSTALLER_SHORTNAME=Avero Installer
++COPYRIGHT=Copyright @LASTCHANGE_YEAR@ Avero / The Chromium Authors. All rights reserved.
++MAC_BUNDLE_ID=org.avero.Avero
++MAC_CREATOR_CODE=Av24
+ MAC_TEAM_ID=
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
 index 5386c5281d..e740f72185 100644
 --- a/chrome/browser/BUILD.gn
@@ -220,7 +244,7 @@ index 99435e49b8..46c2439988 100644
        "//chrome/browser/glic",
        "//chrome/browser/glic/browser_ui",
 diff --git a/chrome/browser/ui/toolbar/app_menu_model.cc b/chrome/browser/ui/toolbar/app_menu_model.cc
-index 8a1d52f8b1..b6e9336ad4 100644
+index 8a1d52f8b1..c48375479c 100644
 --- a/chrome/browser/ui/toolbar/app_menu_model.cc
 +++ b/chrome/browser/ui/toolbar/app_menu_model.cc
 @@ -4,6 +4,8 @@
@@ -252,7 +276,7 @@ index 8a1d52f8b1..b6e9336ad4 100644
  #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
    if (chrome::CanShowFeedback(browser->GetProfile())) {
      AddItemWithStringIdAndVectorIcon(
-@@ -1284,6 +1277,18 @@ bool AppMenuModel::DoesCommandIdDismissMenu(int command_id) const {
+@@ -1284,6 +1277,22 @@ bool AppMenuModel::DoesCommandIdDismissMenu(int command_id) const {
  }
  
  void AppMenuModel::ExecuteCommand(int command_id, int event_flags) {
@@ -268,22 +292,27 @@ index 8a1d52f8b1..b6e9336ad4 100644
 +        command_id == avero::kCommandScreenshotFull);
 +    return;
 +  }
++  if (command_id == avero::kCommandBurnSiteData) {
++    avero::BurnSiteData(browser_->tab_strip_model()->GetActiveWebContents());
++    return;
++  }
    GlobalError* error =
        GlobalErrorServiceFactory::GetForProfile(browser_->GetProfile())
            ->GetGlobalErrorByMenuItemCommandID(command_id);
-@@ -2063,6 +2068,11 @@ bool AppMenuModel::IsCommandIdChecked(int command_id) const {
+@@ -2063,6 +2072,12 @@ bool AppMenuModel::IsCommandIdChecked(int command_id) const {
  }
  
  bool AppMenuModel::IsCommandIdEnabled(int command_id) const {
 +  if (command_id == avero::kCommandTogglePiP ||
 +      command_id == avero::kCommandScreenshotVisible ||
-+      command_id == avero::kCommandScreenshotFull) {
++      command_id == avero::kCommandScreenshotFull ||
++      command_id == avero::kCommandBurnSiteData) {
 +    return browser_->tab_strip_model()->GetActiveWebContents() != nullptr;
 +  }
    GlobalError* error =
        GlobalErrorServiceFactory::GetForProfile(browser_->GetProfile())
            ->GetGlobalErrorByMenuItemCommandID(command_id);
-@@ -2201,21 +2211,30 @@ void AppMenuModel::Build() {
+@@ -2201,21 +2216,31 @@ void AppMenuModel::Build() {
  
    AddSeparator(ui::NORMAL_SEPARATOR);
  
@@ -291,6 +320,7 @@ index 8a1d52f8b1..b6e9336ad4 100644
 +  AddItem(avero::kCommandTogglePiP, u"Картинка в картинке (PiP)");
 +  AddItem(avero::kCommandScreenshotVisible, u"Скриншот видимой области");
 +  AddItem(avero::kCommandScreenshotFull, u"Скриншот всей страницы");
++  AddItem(avero::kCommandBurnSiteData, u"Сжечь данные сайта");
 +  AddSeparator(ui::NORMAL_SEPARATOR);
 +
  #if !BUILDFLAG(IS_CHROMEOS)

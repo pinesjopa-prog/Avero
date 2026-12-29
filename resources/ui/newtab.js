@@ -1356,7 +1356,109 @@ function renderBridge() {
   const connected = !!b.connected;
   $('agent-pill').hidden = !connected;
   document.body.classList.toggle('has-agent-pill', connected);
+
+  const bl = $('bridge-blocked');
+  bl.replaceChildren();
+  const blocked = Array.isArray(b.blocked_domains) ? b.blocked_domains : [];
+  if (!blocked.length) {
+    const empty = document.createElement('li');
+    empty.style.color = 'var(--muted)';
+    empty.textContent = 'Список пуст';
+    bl.append(empty);
+  } else {
+    for (const dom of blocked) {
+      const li = document.createElement('li');
+      const span = document.createElement('span');
+      span.textContent = dom;
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.textContent = '×';
+      rm.title = 'Убрать';
+      rm.addEventListener('click', () => {
+        setBridge({ blocked_domains: blocked.filter((x) => x !== dom) });
+      });
+      li.append(span, rm);
+      bl.append(li);
+    }
+  }
+
+  const logEl = $('bridge-log');
+  logEl.replaceChildren();
+  const log = Array.isArray(b.log) ? b.log : [];
+  if (!log.length) {
+    const empty = document.createElement('li');
+    empty.style.color = 'var(--muted)';
+    empty.style.fontFamily = 'inherit';
+    empty.textContent = 'Действий пока не было';
+    logEl.append(empty);
+  } else {
+    for (const e of log) {
+      const li = document.createElement('li');
+      const t = document.createElement('span');
+      t.className = 'log-time';
+      t.textContent = e.time || '';
+      const stDot = document.createElement('span');
+      stDot.className = e.ok ? 'log-ok' : 'log-err';
+      stDot.textContent = e.ok ? '✓' : '✕';
+      const msg = document.createElement('span');
+      msg.textContent = `${e.method || ''} ${e.detail || ''}`.trim();
+      li.append(t, stDot, msg);
+      logEl.append(li);
+    }
+  }
 }
+
+$('bridge-block-add').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const input = $('bridge-block-site');
+  const val = input.value.trim();
+  if (!val) return;
+  const cur = (bridgeState && Array.isArray(bridgeState.blocked_domains))
+    ? [...bridgeState.blocked_domains] : [];
+  if (!cur.includes(val.toLowerCase())) cur.push(val);
+  input.value = '';
+  setBridge({ blocked_domains: cur }, 'Домен добавлен в чёрный список');
+});
+
+$('bridge-clear-log').addEventListener('click', () => {
+  setBridge({ clear_log: true }, 'Журнал очищен');
+});
+
+let latestUpdateMeta = null;
+$('upd-pill-install').addEventListener('click', async () => {
+  if (!latestUpdateMeta || !latestUpdateMeta.download_url || !latestUpdateMeta.sha256_url) {
+    if ($('upd-pill-link').href) window.open($('upd-pill-link').href, '_blank', 'noopener');
+    return;
+  }
+  const btn = $('upd-pill-install');
+  btn.disabled = true;
+  $('upd-pill-text').textContent = 'Подготовка обновления…';
+  try {
+    await callBrowser('install-update', latestUpdateMeta);
+    const poll = setInterval(async () => {
+      try {
+        const p = await callBrowser('update-progress');
+        if (p.stage === 'downloading') {
+          $('upd-pill-text').textContent = `Скачивание ${p.percent || 0}%…`;
+        } else if (p.stage === 'verifying') {
+          $('upd-pill-text').textContent = 'Проверка SHA-256…';
+        } else if (p.stage === 'launching') {
+          $('upd-pill-text').textContent = 'Перезапуск и установка…';
+          clearInterval(poll);
+        } else if (p.stage === 'error') {
+          $('upd-pill-text').textContent = p.error || 'Ошибка обновления';
+          btn.disabled = false;
+          clearInterval(poll);
+        }
+      } catch {
+        clearInterval(poll);
+      }
+    }, 500);
+  } catch {
+    $('upd-pill-text').textContent = 'Не удалось запустить обновление';
+    btn.disabled = false;
+  }
+});
 
 setInterval(async () => {
   if (document.hidden || !bridgeState || !bridgeState.enabled) return;

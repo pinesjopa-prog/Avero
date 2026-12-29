@@ -189,7 +189,7 @@ bool HttpPostRpc(int port, const std::string& token, const std::string& body,
   status_out = 0;
   resp_out.clear();
 
-  HINTERNET hSession = ::WinHttpOpen(L"Avero-MCP/1.2.1",
+  HINTERNET hSession = ::WinHttpOpen(L"Avero-MCP/1.3.0",
                                      WINHTTP_ACCESS_TYPE_NO_PROXY,
                                      WINHTTP_NO_PROXY_NAME,
                                      WINHTTP_NO_PROXY_BYPASS, 0);
@@ -310,7 +310,7 @@ int main(int argc, char** argv) {
       WriteLine("{\"jsonrpc\":\"2.0\",\"id\":" + id_str +
                 ",\"result\":{\"protocolVersion\":\"2024-11-05\","
                 "\"capabilities\":{\"tools\":{}},"
-                "\"serverInfo\":{\"name\":\"avero-browser\",\"version\":\"1.2.1\"}}}");
+                "\"serverInfo\":{\"name\":\"avero-browser\",\"version\":\"1.3.0\"}}}");
       continue;
     }
     if (method == "ping") {
