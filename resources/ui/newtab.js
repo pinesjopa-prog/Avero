@@ -1348,12 +1348,27 @@ function renderBridge() {
     dot.style.background = '#7b8298';
     st.textContent = 'Отключён';
   }
-  const scope = b.scope === 'active' ? 'active' : 'all';
+  const scope = b.scope === 'all' ? 'all' : 'active';
   for (const btn of $('bridge-scope').querySelectorAll('button')) {
     btn.setAttribute('aria-checked', String(btn.dataset.value === scope));
   }
   $('bridge-token').value = b.token || '';
+  const connected = !!b.connected;
+  $('agent-pill').hidden = !connected;
+  document.body.classList.toggle('has-agent-pill', connected);
 }
+
+setInterval(async () => {
+  if (document.hidden || !bridgeState || !bridgeState.enabled) return;
+  try {
+    bridgeState = await callBrowser('bridge', {});
+    renderBridge();
+  } catch {}
+}, 4000);
+
+$('agent-pill-stop').addEventListener('click', () => {
+  setBridge({ disconnect: true }, 'Агент отключён, токен обновлён');
+});
 
 async function setBridge(patch, okMsg) {
   try {

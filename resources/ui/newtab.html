@@ -35,6 +35,13 @@
     <button id="upd-pill-close" type="button" class="icon-btn" aria-label="Скрыть">×</button>
   </div>
 
+  <!-- Плашка активного ИИ-агента (не конфликтует с плашкой обновления) -->
+  <div id="agent-pill" hidden>
+    <span class="agent-dot" aria-hidden="true"></span>
+    <span>Агент работает</span>
+    <button id="agent-pill-stop" type="button" class="agent-stop-btn">Стоп</button>
+  </div>
+
   <!-- Отдельная кнопка настройки интерфейса -->
   <button id="ui-btn" type="button" aria-haspopup="dialog" aria-expanded="false" title="Настройка интерфейса и браузера">
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

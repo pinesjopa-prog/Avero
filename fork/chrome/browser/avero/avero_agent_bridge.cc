@@ -8,6 +8,9 @@
 #endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <aclapi.h>
+#include <dpapi.h>
+#include <sddl.h>
 #endif
 
 #include <algorithm>
@@ -28,6 +31,7 @@
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/memory/raw_ptr.h"
@@ -54,6 +58,7 @@
 #include "content/public/browser/devtools_agent_host.h"
 #include "content/public/browser/devtools_agent_host_client.h"
 #include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/common/referrer.h"
 #include "ui/base/base_window.h"
@@ -75,7 +80,7 @@ struct BridgeState {
   base::Lock lock;
   bool enabled = false;
   int port = kDefaultPort;
-  std::string scope = "all";  // "all" | "active"
+  std::string scope = "active";  // "active" (default, safer) | "all"
   std::string token;
   base::FilePath profile_dir;
   base::WeakPtr<Profile> profile;
@@ -131,6 +136,90 @@ std::string GetMcpExePath() {
       .AsUTF8Unsafe();
 }
 
+#if BUILDFLAG(IS_WIN)
+std::string ProtectTokenDpapi(std::string_view plain) {
+  if (plain.empty()) {
+    return {};
+  }
+  DATA_BLOB in{};
+  in.pbData = reinterpret_cast<BYTE*>(const_cast<char*>(plain.data()));
+  in.cbData = static_cast<DWORD>(plain.size());
+  DATA_BLOB out{};
+  if (!::CryptProtectData(&in, L"AveroBridgeToken", nullptr, nullptr, nullptr,
+                          CRYPTPROTECT_UI_FORBIDDEN, &out)) {
+    return {};
+  }
+  std::string encoded =
+      base::Base64Encode(UNSAFE_TODO(base::span(out.pbData, out.cbData)));
+  ::LocalFree(out.pbData);
+  return encoded;
+}
+
+std::string UnprotectTokenDpapi(std::string_view b64) {
+  std::string raw;
+  if (b64.empty() || !base::Base64Decode(b64, &raw) || raw.empty()) {
+    return {};
+  }
+  DATA_BLOB in{};
+  in.pbData = reinterpret_cast<BYTE*>(raw.data());
+  in.cbData = static_cast<DWORD>(raw.size());
+  DATA_BLOB out{};
+  if (!::CryptUnprotectData(&in, nullptr, nullptr, nullptr, nullptr,
+                            CRYPTPROTECT_UI_FORBIDDEN, &out)) {
+    return {};
+  }
+  std::string plain(reinterpret_cast<const char*>(out.pbData), out.cbData);
+  ::LocalFree(out.pbData);
+  return plain;
+}
+
+void RestrictFileToCurrentUser(const base::FilePath& path) {
+  HANDLE htoken = nullptr;
+  if (!::OpenProcessToken(::GetCurrentProcess(), TOKEN_QUERY, &htoken)) {
+    return;
+  }
+  DWORD needed = 0;
+  ::GetTokenInformation(htoken, TokenUser, nullptr, 0, &needed);
+  if (needed == 0) {
+    ::CloseHandle(htoken);
+    return;
+  }
+  std::vector<uint8_t> buf(needed);
+  if (!::GetTokenInformation(htoken, TokenUser, buf.data(), needed, &needed)) {
+    ::CloseHandle(htoken);
+    return;
+  }
+  ::CloseHandle(htoken);
+
+  auto* tu = UNSAFE_TODO(reinterpret_cast<TOKEN_USER*>(buf.data()));
+  LPWSTR sid_str = nullptr;
+  if (!::ConvertSidToStringSidW(tu->User.Sid, &sid_str) || !sid_str) {
+    return;
+  }
+  std::wstring sddl = L"D:P(A;;FA;;;" + std::wstring(sid_str) + L")(A;;FA;;;SY)";
+  ::LocalFree(sid_str);
+
+  PSECURITY_DESCRIPTOR sd = nullptr;
+  if (!::ConvertStringSecurityDescriptorToSecurityDescriptorW(
+          sddl.c_str(), SDDL_REVISION_1, &sd, nullptr) ||
+      !sd) {
+    return;
+  }
+  BOOL dacl_present = FALSE;
+  BOOL dacl_defaulted = FALSE;
+  PACL dacl = nullptr;
+  if (::GetSecurityDescriptorDacl(sd, &dacl_present, &dacl, &dacl_defaulted) &&
+      dacl_present && dacl) {
+    ::SetNamedSecurityInfoW(const_cast<LPWSTR>(path.value().c_str()),
+                            SE_FILE_OBJECT,
+                            DACL_SECURITY_INFORMATION |
+                                PROTECTED_DACL_SECURITY_INFORMATION,
+                            nullptr, nullptr, dacl, nullptr);
+  }
+  ::LocalFree(sd);
+}
+#endif
+
 void SaveConfigLocked(const BridgeState& st) {
   if (st.profile_dir.empty()) {
     return;
@@ -139,9 +228,17 @@ void SaveConfigLocked(const BridgeState& st) {
   d.Set("enabled", st.enabled);
   d.Set("port", st.port);
   d.Set("scope", st.scope);
+#if BUILDFLAG(IS_WIN)
+  d.Set("token_dpapi", ProtectTokenDpapi(st.token));
+#else
   d.Set("token", st.token);
+#endif
+  const base::FilePath file_path = st.profile_dir.AppendASCII(kBridgeFile);
   if (auto json = base::WriteJson(d)) {
-    base::WriteFile(st.profile_dir.AppendASCII(kBridgeFile), *json);
+    base::WriteFile(file_path, *json);
+#if BUILDFLAG(IS_WIN)
+    RestrictFileToCurrentUser(file_path);
+#endif
   }
 }
 
@@ -164,10 +261,25 @@ void LoadConfigLocked(BridgeState& st, Profile* profile) {
   int port = d->FindInt("port").value_or(kDefaultPort);
   st.port = (port >= 1024 && port <= 65535) ? port : kDefaultPort;
   if (const std::string* scope = d->FindString("scope")) {
-    st.scope = (*scope == "active") ? "active" : "all";
+    st.scope = (*scope == "all") ? "all" : "active";
+  } else {
+    st.scope = "active";
   }
+  bool migrate_dpapi = false;
+#if BUILDFLAG(IS_WIN)
+  if (const std::string* enc = d->FindString("token_dpapi")) {
+    st.token = UnprotectTokenDpapi(*enc);
+  } else if (const std::string* tok = d->FindString("token")) {
+    st.token = *tok;
+    migrate_dpapi = !st.token.empty();
+  }
+#else
   if (const std::string* tok = d->FindString("token")) {
     st.token = *tok;
+  }
+#endif
+  if (migrate_dpapi) {
+    SaveConfigLocked(st);
   }
 }
 
@@ -202,6 +314,25 @@ bool IsSensitiveUrl(const GURL& url) {
 }
 
 bool IsAllowedCdpMethod(std::string_view method) {
+  // Explicitly block cookie & network body exfiltration / tampering.
+  static constexpr auto kBlocked = std::to_array<std::string_view>({
+      "Network.getCookies",
+      "Network.getAllCookies",
+      "Network.setCookie",
+      "Network.setCookies",
+      "Network.deleteCookies",
+      "Network.clearBrowserCookies",
+      "Network.setExtraHTTPHeaders",
+      "Network.getResponseBody",
+      "Network.getRequestPostData",
+      "Page.getCookies",
+      "Page.deleteCookie",
+  });
+  for (std::string_view b : kBlocked) {
+    if (method == b) {
+      return false;
+    }
+  }
   static constexpr auto kPrefixes = std::to_array<std::string_view>({
       "Page.",
       "DOM.",
@@ -406,6 +537,67 @@ class BridgeCdpRequest : public content::DevToolsAgentHostClient {
   TransformCallback transform_;
 };
 
+void ShowAgentWorkingBadge(content::WebContents* wc) {
+  if (!wc) {
+    return;
+  }
+  const GURL url = wc->GetLastCommittedURL();
+  if (!url.is_valid() || url.is_empty() || url.SchemeIs("chrome") ||
+      url.SchemeIs("about")) {
+    return;
+  }
+  content::RenderFrameHost* rfh = wc->GetPrimaryMainFrame();
+  if (!rfh || !rfh->IsRenderFrameLive()) {
+    return;
+  }
+  const std::string expr = R"JS(
+    (function() {
+      const ID = '__avero_agent_badge';
+      let el = document.getElementById(ID);
+      if (!el) {
+        el = document.createElement('div');
+        el.id = ID;
+        Object.assign(el.style, {
+          position: 'fixed', bottom: '16px', left: '16px', zIndex: '2147483647',
+          display: 'inline-flex', alignItems: 'center', gap: '8px',
+          padding: '6px 12px', borderRadius: '18px', pointerEvents: 'none',
+          background: 'rgba(20, 22, 30, 0.9)', color: '#eef0fa',
+          border: '1px solid rgba(63, 212, 126, 0.55)',
+          boxShadow: '0 6px 22px rgba(0,0,0,0.35)',
+          font: '500 12px/1.2 "Segoe UI", system-ui, sans-serif',
+          backdropFilter: 'blur(10px)', transition: 'opacity .25s ease',
+          opacity: '1'
+        });
+        const dot = document.createElement('span');
+        Object.assign(dot.style, {
+          width: '7px', height: '7px', borderRadius: '50%',
+          background: '#3fd47e', boxShadow: '0 0 8px #3fd47e', flex: 'none'
+        });
+        const txt = document.createElement('span');
+        txt.textContent = 'Агент работает · Avero MCP';
+        el.append(dot, txt);
+        (document.documentElement || document.body).appendChild(el);
+      } else {
+        el.style.opacity = '1';
+      }
+      clearTimeout(window.__averoAgentTimer);
+      window.__averoAgentTimer = setTimeout(() => {
+        const b = document.getElementById(ID);
+        if (b) {
+          b.style.opacity = '0';
+          setTimeout(() => { if (b.style.opacity === '0') b.remove(); }, 280);
+        }
+      }, 6000);
+    })();
+  )JS";
+  base::DictValue cdp_params;
+  cdp_params.Set("expression", expr);
+  cdp_params.Set("returnByValue", false);
+  new BridgeCdpRequest(wc, "Runtime.evaluate", std::move(cdp_params),
+                       BridgeCdpRequest::DoneCallback(),
+                       BridgeCdpRequest::TransformCallback());
+}
+
 std::string JsStringLiteral(std::string_view s) {
   return base::WriteJson(base::Value(s)).value_or("\"\"");
 }
@@ -441,7 +633,7 @@ void ExecuteRpcOnUiThread(const std::string& method,
     auto tabs = CollectAllowedTabs(scope);
     base::DictValue d;
     d.Set("ok", true);
-    d.Set("version", "1.2.0");
+    d.Set("version", "1.2.1");
     d.Set("scope", scope);
     d.Set("tab_count", static_cast<int>(tabs.size()));
     finish(base::WriteJson(d).value_or("{\"ok\":true}"));
@@ -691,6 +883,7 @@ void ExecuteRpcOnUiThread(const std::string& method,
       finish(MakeErrorJson("Missing expression"));
       return;
     }
+    ShowAgentWorkingBadge(target.web_contents);
     base::DictValue cdp_params;
     cdp_params.Set("expression", *expression);
     cdp_params.Set("returnByValue", true);
@@ -1094,7 +1287,7 @@ base::DictValue UpdateAgentBridgeDict(Profile* profile,
       }
     }
     if (const std::string* scope = in->FindString("scope")) {
-      st.scope = (*scope == "active") ? "active" : "all";
+      st.scope = (*scope == "all") ? "all" : "active";
     }
     if (in->FindBool("regenerate_token").value_or(false)) {
       st.token = GenerateToken();

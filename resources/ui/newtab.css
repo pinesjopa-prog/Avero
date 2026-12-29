@@ -91,6 +91,8 @@ body.clock-pos-top-right #clock-widget {
 body.clock-pos-top-left #clock-widget { left: 24px; align-items: flex-start; text-align: left; }
 body.clock-pos-top-right #clock-widget { right: 24px; align-items: flex-end; text-align: right; }
 body.has-update-pill.clock-pos-top-right #clock-widget { top: 62px; }
+body.has-agent-pill.clock-pos-top-right #clock-widget { top: 62px; }
+body.has-update-pill.has-agent-pill.clock-pos-top-right #clock-widget { top: 106px; }
 body.clock-pos-top-left #clock,
 body.clock-pos-top-right #clock { font-size: 38px; }
 body.clock-pos-top-left.clock-sm #clock,
@@ -135,6 +137,8 @@ body.clock-pos-top-left.ip-pos-top-left #ip-badge { top: 112px; }
 body.clock-pos-top-right.ip-pos-top-right #ip-badge { top: 112px; }
 body.has-update-pill.ip-pos-top-right #ip-badge { top: 62px; }
 body.has-update-pill.clock-pos-top-right.ip-pos-top-right #ip-badge { top: 152px; }
+body.has-agent-pill.ip-pos-top-right #ip-badge { top: 62px; }
+body.has-update-pill.has-agent-pill.ip-pos-top-right #ip-badge { top: 106px; }
 body.on-dark #ip-badge {
   background: rgb(25 25 32 / .65); border-color: rgb(255 255 255 / .22); color: #fff;
 }
@@ -619,3 +623,28 @@ body.on-dark #ui-btn:hover { background: rgb(255 255 255 / .28); }
   gap: 6px;
   margin-top: 8px;
 }
+
+/* Плашка активного ИИ-агента (не конфликтует с плашкой обновления) */
+#agent-pill {
+  position: fixed; top: 16px; right: 20px; z-index: 15;
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 8px 6px 12px; border-radius: 20px;
+  background: var(--surface); color: var(--text);
+  border: 1px solid rgba(63, 212, 126, 0.65);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  font-size: 12px;
+}
+body.has-update-pill #agent-pill { top: 60px; }
+body.on-dark #agent-pill {
+  background: rgb(25 25 32 / .78); color: #fff; backdrop-filter: blur(12px);
+}
+.agent-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex: none;
+  background: #3fd47e; box-shadow: 0 0 8px #3fd47e;
+}
+.agent-stop-btn {
+  border: 0; border-radius: 12px; padding: 3px 9px;
+  background: rgba(255, 100, 100, 0.18); color: #ff8e8e;
+  font-weight: 600; font-size: 11.5px; cursor: pointer;
+}
+.agent-stop-btn:hover { background: rgba(255, 100, 100, 0.3); }
