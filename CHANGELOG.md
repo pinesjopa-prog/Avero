@@ -2,6 +2,14 @@
 
 Все значимые изменения в браузере Avero. Проект следует схеме версионирования [Semantic Versioning](https://semver.org/).
 
+## [1.4.1] — 2026-12-30
+
+Улучшенная скрытность анти-фингерпринтинга.
+
+### Исправления
+- **Убран глобальный флаг `window.__averoAfpApplied`:** скрипт анти-фингерпринтинга больше не оставляет никаких свойств на `window`.
+- **Маскировка `Function.prototype.toString`:** все обёрнутые API (`getImageData`, `toDataURL`, `getChannelData`, `getParameter`, `toString`, геттеры `hardwareConcurrency` / `deviceMemory`) возвращают стандартное `function <name>() { [native code] }`.
+
 ## [1.4.0] — 2026-12-30
 
 Анти-фингерпринтинг, изолированные окна-контейнеры и доводка тихого автообновления в 1 клик.
