@@ -31,6 +31,7 @@
 #include <shellapi.h>
 #endif
 #include "chrome/browser/avero/avero_browser.h"
+#include "chrome/browser/avero/avero_music_bridge.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/common/webui_url_constants.h"
 #include "content/public/browser/storage_partition.h"
@@ -273,6 +274,38 @@ class AveroMessageHandler : public content::WebUIMessageHandler {
                              base::Value(GetUpdateStateJson()));
       return;
     }
+    if (path == "music-state") {
+      FetchMusicStateAsync(base::BindOnce(&AveroMessageHandler::OnAsyncResult,
+                                          weak_factory_.GetWeakPtr(), cb_id));
+      return;
+    }
+    if (path == "music-control") {
+      std::string action;
+      if (std::optional<base::DictValue> d =
+              base::JSONReader::ReadDict(body, base::JSON_PARSE_RFC)) {
+        if (const std::string* a = d->FindString("action")) {
+          action = *a;
+        }
+      }
+      SendMusicControlAsync(
+          action, base::BindOnce(&AveroMessageHandler::OnAsyncResult,
+                                 weak_factory_.GetWeakPtr(), cb_id));
+      return;
+    }
+    if (path == "music-seek") {
+      uint64_t pos = 0;
+      if (std::optional<base::DictValue> d =
+              base::JSONReader::ReadDict(body, base::JSON_PARSE_RFC)) {
+        if (std::optional<double> p = d->FindDouble("positionMs")) {
+          if (*p > 0) {
+            pos = static_cast<uint64_t>(*p);
+          }
+        }
+      }
+      SendMusicSeekAsync(pos, base::BindOnce(&AveroMessageHandler::OnAsyncResult,
+                                             weak_factory_.GetWeakPtr(), cb_id));
+      return;
+    }
     if (path == "check-ip") {
       StartIpCheck(cb_id, base_profile, /*is_fallback=*/false);
       return;
@@ -281,6 +314,13 @@ class AveroMessageHandler : public content::WebUIMessageHandler {
     std::string result = HandleSettingsCall(base_profile, path, body);
     CallJavascriptFunction("window.__averoCallback", base::Value(cb_id),
                            base::Value(result));
+  }
+
+  void OnAsyncResult(const std::string& cb_id, std::string json) {
+    if (IsJavascriptAllowed()) {
+      CallJavascriptFunction("window.__averoCallback", base::Value(cb_id),
+                             base::Value(std::move(json)));
+    }
   }
 
   void StartUpdateCheck(const std::string& cb_id, Profile* profile) {

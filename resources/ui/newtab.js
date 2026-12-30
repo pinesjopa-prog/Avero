@@ -22,6 +22,8 @@ const UI_DEFAULTS = {
   ntpIpFormat: 'full',
   ntpKeepLastTab: true,
   ntpFilePreview: true,
+  ntpMusicWidget: true,
+  ntpMusicSmartPause: true,
   ntpTileSize: 'normal',
   ntpRadius: 'round',
   ntpGlass: true,
@@ -480,6 +482,9 @@ function applyAllUi() {
   renderIpBadge();
   $('opt-keep-last-tab').checked = Boolean(v('ntpKeepLastTab'));
   $('opt-file-preview').checked = Boolean(v('ntpFilePreview'));
+  $('opt-music-widget').checked = Boolean(v('ntpMusicWidget'));
+  $('opt-music-smart-pause').checked = Boolean(v('ntpMusicSmartPause'));
+  if (!v('ntpMusicWidget')) $('music-widget').hidden = true;
 
   // Поисковик (только DuckDuckGo + нативная тема Avero)
   const themeSearch = Boolean(v('ntpThemeSearch'));
@@ -1042,6 +1047,12 @@ $('opt-clock-blink').addEventListener('change', (e) => saveUi({ ntpClockBlink: e
 $('opt-clock-week').addEventListener('change', (e) => saveUi({ ntpClockWeek: e.target.checked }));
 $('opt-keep-last-tab').addEventListener('change', (e) => saveUi({ ntpKeepLastTab: e.target.checked }));
 $('opt-file-preview').addEventListener('change', (e) => saveUi({ ntpFilePreview: e.target.checked }));
+$('opt-music-widget').addEventListener('change', (e) => {
+  saveUi({ ntpMusicWidget: e.target.checked });
+  if (e.target.checked) pollMusicState();
+  else $('music-widget').hidden = true;
+});
+$('opt-music-smart-pause').addEventListener('change', (e) => saveUi({ ntpMusicSmartPause: e.target.checked }));
 $('priv-show-ip').addEventListener('change', (e) => {
   const on = e.target.checked;
   if (!on) ipState = { loading: false, fetched: false, ok: false, ip: '', country: '', country_code: '' };
@@ -1476,6 +1487,80 @@ setInterval(async () => {
     renderBridge();
   } catch {}
 }, 4000);
+
+// ---------- Виджет Avero Music ----------
+let musicDurationMs = 0;
+let musicConnected = false;
+let musicTimer = null;
+
+function renderMusic(st) {
+  const widget = $('music-widget');
+  if (!st || !st.connected || !st.track || !uiState.ntpMusicWidget) {
+    musicConnected = false;
+    widget.hidden = true;
+    return;
+  }
+  musicConnected = true;
+  widget.hidden = false;
+  $('music-title').textContent = st.track.title || 'Avero Music';
+  $('music-artist').textContent = st.track.artist || '';
+  if (st.coverDataUrl) {
+    $('music-cover').src = st.coverDataUrl;
+    $('music-cover').hidden = false;
+  } else {
+    $('music-cover').removeAttribute('src');
+    $('music-cover').hidden = true;
+  }
+  $('music-toggle').textContent = st.playing ? '⏸' : '▶';
+  const likeBtn = $('music-like');
+  likeBtn.textContent = st.track.liked ? '♥' : '♡';
+  likeBtn.classList.toggle('liked', !!st.track.liked);
+  musicDurationMs = Number(st.durationMs) || 0;
+  const pos = Number(st.positionMs) || 0;
+  const pct = musicDurationMs > 0 ? Math.min(100, Math.max(0, (pos * 100) / musicDurationMs)) : 0;
+  $('music-progress-fill').style.width = `${pct}%`;
+}
+
+async function pollMusicState() {
+  if (document.hidden || !uiState.ntpMusicWidget) return;
+  try {
+    const st = await callBrowser('music-state');
+    renderMusic(st);
+  } catch {
+    musicConnected = false;
+    $('music-widget').hidden = true;
+  }
+  clearTimeout(musicTimer);
+  musicTimer = setTimeout(pollMusicState, musicConnected ? 2000 : 5000);
+}
+
+for (const [id, action] of [
+  ['music-prev', 'prev'],
+  ['music-toggle', 'toggle'],
+  ['music-next', 'next'],
+  ['music-like', 'like'],
+  ['music-focus', 'focus'],
+]) {
+  $(id).addEventListener('click', async () => {
+    try {
+      await callBrowser('music-control', { action });
+      if (action !== 'focus') setTimeout(pollMusicState, 180);
+    } catch {}
+  });
+}
+
+$('music-progress').addEventListener('click', async (e) => {
+  if (!musicDurationMs) return;
+  const rect = e.currentTarget.getBoundingClientRect();
+  const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / Math.max(1, rect.width)));
+  const pos = Math.round(ratio * musicDurationMs);
+  $('music-progress-fill').style.width = `${ratio * 100}%`;
+  try {
+    await callBrowser('music-seek', { positionMs: pos });
+  } catch {}
+});
+
+setTimeout(pollMusicState, 600);
 
 $('agent-pill-stop').addEventListener('click', () => {
   setBridge({ disconnect: true }, 'Агент отключён, токен обновлён');

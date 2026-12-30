@@ -43,6 +43,26 @@
     <button id="agent-pill-stop" type="button" class="agent-stop-btn">Стоп</button>
   </div>
 
+  <!-- Мини-плеер Avero Music (показывается только когда плеер запущен) -->
+  <div id="music-widget" hidden>
+    <button type="button" id="music-focus" class="music-cover-btn" title="Открыть Avero Music" aria-label="Открыть Avero Music">
+      <img id="music-cover" alt="" width="40" height="40">
+    </button>
+    <div class="music-info">
+      <div id="music-title">Avero Music</div>
+      <div id="music-artist">—</div>
+      <div id="music-progress" role="progressbar" aria-label="Прогресс трека">
+        <div id="music-progress-fill"></div>
+      </div>
+    </div>
+    <div class="music-controls">
+      <button type="button" id="music-prev" title="Предыдущий" aria-label="Предыдущий">⏮</button>
+      <button type="button" id="music-toggle" title="Пауза / Воспроизведение" aria-label="Пауза / Воспроизведение">▶</button>
+      <button type="button" id="music-next" title="Следующий" aria-label="Следующий">⏭</button>
+      <button type="button" id="music-like" title="Нравится" aria-label="Нравится">♡</button>
+    </div>
+  </div>
+
   <!-- Отдельная кнопка настроек -->
   <button id="ui-btn" type="button" aria-haspopup="dialog" aria-expanded="false" title="Настройки Avero">
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -387,6 +407,14 @@
           <label class="ui-switch">
             <span>Предпросмотр файлов (PDF, DOCX, XLSX…)<small>Открывает документы в отдельном окне с предложением скачать</small></span>
             <input type="checkbox" id="opt-file-preview">
+          </label>
+          <label class="ui-switch">
+            <span>Виджет Avero Music на новой вкладке<small>Показывает мини-плеер, когда запущено приложение Avero Music</small></span>
+            <input type="checkbox" id="opt-music-widget">
+          </label>
+          <label class="ui-switch">
+            <span>Умная пауза Avero Music<small>Ставит музыку на паузу, когда во вкладке браузера идёт звук</small></span>
+            <input type="checkbox" id="opt-music-smart-pause">
           </label>
         </div>
 

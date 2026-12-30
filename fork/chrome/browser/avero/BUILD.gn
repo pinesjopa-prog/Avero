@@ -20,6 +20,8 @@ source_set("avero") {
     "avero_agent_bridge.h",
     "avero_browser.cc",
     "avero_browser.h",
+    "avero_music_bridge.cc",
+    "avero_music_bridge.h",
     "avero_newtab_ui.cc",
     "avero_newtab_ui.h",
     "avero_preview.cc",
@@ -57,6 +59,7 @@ source_set("avero") {
       "bcrypt.lib",
       "crypt32.lib",
       "shell32.lib",
+      "winhttp.lib",
       "ws2_32.lib",
     ]
   }

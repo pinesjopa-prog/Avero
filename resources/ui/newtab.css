@@ -677,3 +677,40 @@ body.on-dark #agent-pill {
   cursor: pointer; font-size: 14px; line-height: 1; padding: 0 3px;
 }
 #bridge-blocked button:hover { color: #ff8e8e; }
+
+/* Мини-плеер Avero Music */
+#music-widget {
+  position: fixed; left: 20px; bottom: 20px; z-index: 10;
+  display: inline-flex; align-items: center; gap: 10px;
+  max-width: min(340px, calc(100vw - 170px));
+  padding: 8px 10px; border-radius: 16px;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+body.ip-pos-bottom-left #music-widget { bottom: 64px; }
+body.on-dark #music-widget {
+  background: rgb(25 25 32 / .78); color: #fff; backdrop-filter: blur(12px);
+}
+.music-cover-btn {
+  border: 0; padding: 0; background: rgba(122, 144, 255, 0.16);
+  border-radius: 10px; width: 40px; height: 40px; overflow: hidden;
+  cursor: pointer; flex: none;
+}
+#music-cover { width: 40px; height: 40px; object-fit: cover; display: block; }
+.music-info { min-width: 110px; max-width: 155px; flex: 1; }
+#music-title { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#music-artist { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#music-progress {
+  margin-top: 5px; height: 4px; border-radius: 2px;
+  background: rgba(255, 255, 255, 0.16); cursor: pointer; overflow: hidden;
+}
+#music-progress-fill { height: 100%; width: 0%; background: var(--accent); border-radius: 2px; }
+.music-controls { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.music-controls button {
+  border: 0; background: transparent; color: var(--text);
+  width: 24px; height: 24px; border-radius: 8px;
+  cursor: pointer; font-size: 12px; line-height: 1; padding: 0;
+}
+.music-controls button:hover { background: var(--surface-hover); }
+#music-like.liked { color: #ff6b81; }

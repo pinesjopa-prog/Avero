@@ -1,5 +1,6 @@
 #include "chrome/browser/avero/avero_agent_bridge.h"
 #include "chrome/browser/avero/avero_browser.h"
+#include "chrome/browser/avero/avero_music_bridge.h"
 #include "chrome/browser/avero/avero_preview.h"
 
 #include <algorithm>
@@ -738,6 +739,7 @@ base::DictValue UpdateUiDict(Profile* profile, const std::string& json) {
     g_theme_search.store(true, std::memory_order_relaxed);
     g_keep_window_on_last_tab.store(true, std::memory_order_relaxed);
     SetFilePreviewEnabled(true);
+    SetMusicSmartPauseEnabled(true);
   } else {
     if (std::optional<bool> ts = patch->FindBool("ntpThemeSearch")) {
       g_theme_search.store(*ts, std::memory_order_relaxed);
@@ -747,6 +749,9 @@ base::DictValue UpdateUiDict(Profile* profile, const std::string& json) {
     }
     if (std::optional<bool> fp = patch->FindBool("ntpFilePreview")) {
       SetFilePreviewEnabled(*fp);
+    }
+    if (std::optional<bool> mp = patch->FindBool("ntpMusicSmartPause")) {
+      SetMusicSmartPauseEnabled(*mp);
     }
     for (auto [k, v] : *patch) {
       if (v.is_none()) {
@@ -976,6 +981,7 @@ void InitProfile(Profile* profile) {
         ui.FindBool("ntpKeepLastTab").value_or(true),
         std::memory_order_relaxed);
     SetFilePreviewEnabled(ui.FindBool("ntpFilePreview").value_or(true));
+    InitMusicBridge(profile, ui.FindBool("ntpMusicSmartPause").value_or(true));
   }
 
   if (ThemeService* theme_service = ThemeServiceFactory::GetForProfile(profile)) {
