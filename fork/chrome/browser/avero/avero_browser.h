@@ -21,6 +21,7 @@ inline constexpr int kCommandTogglePiP = 59001;
 inline constexpr int kCommandScreenshotVisible = 59002;
 inline constexpr int kCommandScreenshotFull = 59003;
 inline constexpr int kCommandBurnSiteData = 59004;
+inline constexpr int kCommandNewContainerWindow = 59005;
 
 // Applies one-time Avero defaults (DuckDuckGo, privacy, economy) and theme
 // color scheme for the given profile.
@@ -48,6 +49,14 @@ void CaptureScreenshot(content::WebContents* web_contents, bool full_page);
 // Deletes cookies, DOM storage, and HTTP cache strictly for the active tab's
 // registrable domain, then reloads the tab bypassing cache.
 void BurnSiteData(content::WebContents* web_contents);
+
+// Returns the session anti-fingerprinting hex seed, or empty string if
+// anti-fingerprinting is disabled in Avero Privacy settings.
+std::string GetAntiFingerprintSeed();
+
+// Opens a fresh isolated container window backed by a unique ephemeral OTR
+// profile (separate cookies/storage from both the main profile and Incognito).
+void OpenContainerWindow(Profile* profile);
 
 // Handles a native WebUI settings IPC call (get, set, ui, bg-image, fonts,
 // economy, privacy, restart) and returns a JSON string.

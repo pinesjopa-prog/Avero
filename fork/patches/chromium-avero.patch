@@ -97,7 +97,7 @@ index 41b28743df..0f00e4de8a 100644
  #if BUILDFLAG(IS_WIN)
    // Verify that the profile is not on a network share and if so prepare to show
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 2437a87460..f58141f232 100644
+index 2437a87460..078a40fcd0 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
 @@ -4,6 +4,8 @@
@@ -109,7 +109,21 @@ index 2437a87460..f58141f232 100644
  #include <algorithm>
  #include <iterator>
  #include <map>
-@@ -5808,6 +5810,7 @@ void ChromeContentBrowserClient::RemovePresentationObserver(
+@@ -3107,6 +3109,13 @@ void ChromeContentBrowserClient::AppendExtraCommandLineSwitches(
+     base::CommandLine* command_line,
+     int child_process_id) {
+   crash_keys::AppendStringAnnotationsCommandLineSwitch(command_line);
++  if (command_line->GetSwitchValueASCII(switches::kProcessType) ==
++      switches::kRendererProcess) {
++    const std::string afp_seed = avero::GetAntiFingerprintSeed();
++    if (!afp_seed.empty()) {
++      command_line->AppendSwitchASCII("avero-afp", afp_seed);
++    }
++  }
+ #if BUILDFLAG(IS_MAC)
+   std::unique_ptr<metrics::ClientInfo> client_info =
+       GoogleUpdateSettings::LoadMetricsClientInfo();
+@@ -5808,6 +5817,7 @@ void ChromeContentBrowserClient::RemovePresentationObserver(
  
  void ChromeContentBrowserClient::CreateThrottlesForNavigation(
      content::NavigationThrottleRegistry& registry) {
@@ -244,7 +258,7 @@ index 99435e49b8..46c2439988 100644
        "//chrome/browser/glic",
        "//chrome/browser/glic/browser_ui",
 diff --git a/chrome/browser/ui/toolbar/app_menu_model.cc b/chrome/browser/ui/toolbar/app_menu_model.cc
-index 8a1d52f8b1..c48375479c 100644
+index 8a1d52f8b1..ebeba29f3c 100644
 --- a/chrome/browser/ui/toolbar/app_menu_model.cc
 +++ b/chrome/browser/ui/toolbar/app_menu_model.cc
 @@ -4,6 +4,8 @@
@@ -276,7 +290,7 @@ index 8a1d52f8b1..c48375479c 100644
  #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
    if (chrome::CanShowFeedback(browser->GetProfile())) {
      AddItemWithStringIdAndVectorIcon(
-@@ -1284,6 +1277,22 @@ bool AppMenuModel::DoesCommandIdDismissMenu(int command_id) const {
+@@ -1284,6 +1277,26 @@ bool AppMenuModel::DoesCommandIdDismissMenu(int command_id) const {
  }
  
  void AppMenuModel::ExecuteCommand(int command_id, int event_flags) {
@@ -296,23 +310,28 @@ index 8a1d52f8b1..c48375479c 100644
 +    avero::BurnSiteData(browser_->tab_strip_model()->GetActiveWebContents());
 +    return;
 +  }
++  if (command_id == avero::kCommandNewContainerWindow) {
++    avero::OpenContainerWindow(browser_->GetProfile());
++    return;
++  }
    GlobalError* error =
        GlobalErrorServiceFactory::GetForProfile(browser_->GetProfile())
            ->GetGlobalErrorByMenuItemCommandID(command_id);
-@@ -2063,6 +2072,12 @@ bool AppMenuModel::IsCommandIdChecked(int command_id) const {
+@@ -2063,6 +2076,13 @@ bool AppMenuModel::IsCommandIdChecked(int command_id) const {
  }
  
  bool AppMenuModel::IsCommandIdEnabled(int command_id) const {
 +  if (command_id == avero::kCommandTogglePiP ||
 +      command_id == avero::kCommandScreenshotVisible ||
 +      command_id == avero::kCommandScreenshotFull ||
-+      command_id == avero::kCommandBurnSiteData) {
++      command_id == avero::kCommandBurnSiteData ||
++      command_id == avero::kCommandNewContainerWindow) {
 +    return browser_->tab_strip_model()->GetActiveWebContents() != nullptr;
 +  }
    GlobalError* error =
        GlobalErrorServiceFactory::GetForProfile(browser_->GetProfile())
            ->GetGlobalErrorByMenuItemCommandID(command_id);
-@@ -2201,21 +2216,31 @@ void AppMenuModel::Build() {
+@@ -2201,21 +2221,33 @@ void AppMenuModel::Build() {
  
    AddSeparator(ui::NORMAL_SEPARATOR);
  
@@ -321,6 +340,8 @@ index 8a1d52f8b1..c48375479c 100644
 +  AddItem(avero::kCommandScreenshotVisible, u"Скриншот видимой области");
 +  AddItem(avero::kCommandScreenshotFull, u"Скриншот всей страницы");
 +  AddItem(avero::kCommandBurnSiteData, u"Сжечь данные сайта");
++  AddItem(avero::kCommandNewContainerWindow,
++          u"Новое окно-контейнер (изолированная сессия)");
 +  AddSeparator(ui::NORMAL_SEPARATOR);
 +
  #if !BUILDFLAG(IS_CHROMEOS)
@@ -503,3 +524,67 @@ index a6d969df56..914e0f4b44 100644
          .active_setup_guid =
              L"{7D2B3E1D-D096-4594-9D8F-A6667F12E0AC}",  // Active Setup
                                                          // GUID.
+diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer/chrome_content_renderer_client.cc
+index 52f120d73c..6b160dc522 100644
+--- a/chrome/renderer/chrome_content_renderer_client.cc
++++ b/chrome/renderer/chrome_content_renderer_client.cc
+@@ -4,6 +4,11 @@
+ 
+ #include "chrome/renderer/chrome_content_renderer_client.h"
+ 
++#include "third_party/blink/public/web/web_document.h"
++#include "third_party/blink/public/web/web_local_frame.h"
++#include "third_party/blink/public/web/web_script_source.h"
++#include "url/gurl.h"
++
+ #include <functional>
+ #include <memory>
+ #include <optional>
+@@ -1510,6 +1515,47 @@ ChromeContentRendererClient::CreateSpeechRecognitionClient(
+ 
+ void ChromeContentRendererClient::RunScriptsAtDocumentStart(
+     content::RenderFrame* render_frame) {
++  const std::string afp_seed =
++      base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII("avero-afp");
++  if (!afp_seed.empty() && render_frame) {
++    blink::WebLocalFrame* wf = render_frame->GetWebFrame();
++    if (wf && GURL(wf->GetDocument().Url()).SchemeIsHTTPOrHTTPS()) {
++      const std::string js =
++          "(()=>{if(window.__averoAfpApplied)return;window.__averoAfpApplied=true;"
++          "const seed='" + afp_seed + "'+'|'+location.origin;"
++          "let h=2166136261;for(let i=0;i<seed.length;i++){h^=seed.charCodeAt(i);h=Math.imul(h,16777619);}"
++          "const rnd=()=>{h^=h<<13;h^=h>>>17;h^=h<<5;return((h>>>0)%3)-1;};"
++          "const origGID=CanvasRenderingContext2D.prototype.getImageData;"
++          "CanvasRenderingContext2D.prototype.getImageData=function(...a){"
++          "const d=origGID.apply(this,a);const p=d.data;let c=0;"
++          "for(let i=0;i<p.length&&c<8;i+=Math.max(4,((p.length/32)|0)*4)){if(p[i+3]>0){p[i]=Math.min(255,Math.max(0,p[i]+rnd()));c++;}}"
++          "return d;};"
++          "const origTDU=HTMLCanvasElement.prototype.toDataURL;"
++          "HTMLCanvasElement.prototype.toDataURL=function(...a){"
++          "try{const ctx=this.getContext('2d');if(ctx&&this.width>0&&this.height>0){"
++          "const x=(h>>>0)%Math.max(1,this.width),y=(h>>>4)%Math.max(1,this.height);"
++          "const px=origGID.call(ctx,x,y,1,1);if(px.data[3]>0){px.data[0]=Math.min(255,Math.max(0,px.data[0]+rnd()));ctx.putImageData(px,x,y);}}}catch{}"
++          "return origTDU.apply(this,a);};"
++          "const seenBuf=new WeakSet();"
++          "if(typeof AudioBuffer!=='undefined'){"
++          "const origGCD=AudioBuffer.prototype.getChannelData;"
++          "AudioBuffer.prototype.getChannelData=function(ch){"
++          "const d=origGCD.call(this,ch);if(!seenBuf.has(d)){seenBuf.add(d);"
++          "for(let i=0;i<d.length;i+=Math.max(100,(d.length/8)|0)){d[i]+=rnd()*1e-7;}}"
++          "return d;};}"
++          "const patchGL=(proto)=>{if(!proto)return;const orig=proto.getParameter;"
++          "proto.getParameter=function(p){if(p===0x9245)return'Google Inc. (Avero)';"
++          "if(p===0x9246)return'ANGLE (Avero Generic GPU)';return orig.call(this,p);};};"
++          "patchGL(typeof WebGLRenderingContext!=='undefined'&&WebGLRenderingContext.prototype);"
++          "patchGL(typeof WebGL2RenderingContext!=='undefined'&&WebGL2RenderingContext.prototype);"
++          "try{const hc=(navigator.hardwareConcurrency||4)>=8?8:4;"
++          "Object.defineProperty(Navigator.prototype,'hardwareConcurrency',{get:()=>hc});"
++          "Object.defineProperty(Navigator.prototype,'deviceMemory',{get:()=>8});}catch{}"
++          "})();";
++      wf->ExecuteScript(
++          blink::WebScriptSource(blink::WebString::FromUtf8(js)));
++    }
++  }
+ #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+   extensions::ExtensionsRendererClient::Get()->RunScriptsAtDocumentStart(
+       render_frame);

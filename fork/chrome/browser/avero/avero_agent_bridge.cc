@@ -718,7 +718,7 @@ void ExecuteRpcOnUiThread(const std::string& method,
     auto tabs = CollectAllowedTabs(scope);
     base::DictValue d;
     d.Set("ok", true);
-    d.Set("version", "1.3.0");
+    d.Set("version", "1.4.0");
     d.Set("scope", scope);
     d.Set("tab_count", static_cast<int>(tabs.size()));
     finish(base::WriteJson(d).value_or("{\"ok\":true}"));

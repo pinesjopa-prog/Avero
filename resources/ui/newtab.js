@@ -776,6 +776,7 @@ function renderPrivacy() {
   $('priv-webrtc').checked = Boolean(privacy.webrtc_protect_ip);
   $('priv-sandbox').checked = Boolean(privacy.block_privacy_sandbox);
   $('priv-dnt').checked = Boolean(privacy.do_not_track);
+  $('priv-afp').checked = privacy.anti_fingerprint !== false;
   $('priv-clear-exit').checked = Boolean(privacy.clear_on_exit);
   $('priv-stripped-count').textContent = String(Number(privacy.stripped_count) || 0);
   $('priv-stripped-total').textContent = String(Number(privacy.stripped_total) || 0);
@@ -809,6 +810,7 @@ $('priv-cookies').addEventListener('change', (e) => setPrivacy({ block_third_par
 $('priv-webrtc').addEventListener('change', (e) => setPrivacy({ webrtc_protect_ip: e.target.checked }));
 $('priv-sandbox').addEventListener('change', (e) => setPrivacy({ block_privacy_sandbox: e.target.checked }));
 $('priv-dnt').addEventListener('change', (e) => setPrivacy({ do_not_track: e.target.checked }));
+$('priv-afp').addEventListener('change', (e) => setPrivacy({ anti_fingerprint: e.target.checked }));
 $('priv-clear-exit').addEventListener('change', (e) => setPrivacy({ clear_on_exit: e.target.checked }));
 $('priv-enable-all').addEventListener('click', () => setPrivacy({
   strip_tracking: true,
@@ -1194,10 +1196,16 @@ async function checkForUpdates(manual) {
     }
     const latest = String(res.tag_name || '').replace(/^v/i, '');
     const safeUrl = normalizeUrl(res.download_url || res.html_url || '');
+    const meta = {
+      download_url: safeUrl,
+      sha256_url: res.sha256_url || '',
+      asset_name: res.asset_name || '',
+    };
     try {
-      localStorage.setItem(UPD_CACHE_KEY, JSON.stringify({ ts: Date.now(), latest, url: safeUrl }));
+      localStorage.setItem(UPD_CACHE_KEY, JSON.stringify({ ts: Date.now(), latest, url: safeUrl, meta }));
     } catch {}
     if (latest && safeUrl && isNewerVersion(latest, averoVersion)) {
+      latestUpdateMeta = meta;
       if (manual) {
         box.replaceChildren();
         box.append(document.createTextNode(`Доступна версия ${latest} — `));
@@ -1225,6 +1233,7 @@ function maybeAutoCheckUpdates() {
     const cached = JSON.parse(localStorage.getItem(UPD_CACHE_KEY) || 'null');
     if (cached && Date.now() - cached.ts < UPD_INTERVAL_MS) {
       if (cached.latest && cached.url && isNewerVersion(cached.latest, averoVersion)) {
+        if (cached.meta) latestUpdateMeta = cached.meta;
         showUpdatePill(cached.latest, cached.url);
       }
       return;

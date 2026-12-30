@@ -25,6 +25,7 @@
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
 #include "base/path_service.h"
+#include "base/rand_util.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
@@ -51,6 +52,7 @@
 #endif
 #include "chrome/browser/themes/theme_service.h"
 #include "chrome/browser/themes/theme_service_factory.h"
+#include "chrome/browser/ui/browser_commands.h"
 #include "components/prefs/pref_service.h"
 #include "content/public/browser/browser_thread.h"
 #include "content/public/browser/browsing_data_filter_builder.h"
@@ -80,6 +82,7 @@ constexpr int kPrivacyDefaultsVersion = 5;
 constexpr char kPrivacyMarker[] = "Avero Privacy Defaults";
 constexpr char kStripTrackingMarker[] = "Avero Strip Tracking";
 constexpr char kStrippedTotalMarker[] = "Avero Stripped Total";
+constexpr char kAntiFingerprintMarker[] = "Avero AntiFingerprint";
 
 constexpr char kHttpsOnlyPref[] = "https_only_mode_enabled";
 constexpr char kCookieControlsPref[] = "profile.cookie_controls_mode";
@@ -95,7 +98,17 @@ constexpr char kClearOnExitPref[] = "browser.clear_data.clear_on_exit";
 std::atomic<bool> g_strip_tracking_urls{true};
 std::atomic<int> g_stripped_urls_count{0};
 std::atomic<int> g_stripped_urls_total{0};
+std::atomic<bool> g_anti_fingerprint{true};
 std::atomic<bool> g_theme_search{true};
+
+const std::string& GetSessionAfpSeed() {
+  static base::NoDestructor<std::string> seed([]() {
+    std::array<uint8_t, 8> bytes{};
+    base::RandBytes(bytes);
+    return base::ToLowerASCII(base::HexEncode(bytes));
+  }());
+  return *seed;
+}
 std::atomic<bool> g_keep_window_on_last_tab{true};
 base::FilePath* g_primary_profile_dir = nullptr;
 
@@ -375,6 +388,13 @@ void ApplyPrivacyDefaults(Profile* profile) {
   } else {
     g_strip_tracking_urls.store(true, std::memory_order_relaxed);
   }
+  const base::FilePath afp_file = dir.AppendASCII(kAntiFingerprintMarker);
+  if (base::PathExists(afp_file)) {
+    g_anti_fingerprint.store(ReadMarker(dir, kAntiFingerprintMarker) != 0,
+                             std::memory_order_relaxed);
+  } else {
+    g_anti_fingerprint.store(true, std::memory_order_relaxed);
+  }
 
   const int applied = ReadMarker(dir, kPrivacyMarker);
   if (applied >= kPrivacyDefaultsVersion) {
@@ -484,6 +504,8 @@ base::DictValue ReadPrivacyDict(Profile* profile) {
   base::DictValue d;
   d.Set("strip_tracking",
         g_strip_tracking_urls.load(std::memory_order_relaxed));
+  d.Set("anti_fingerprint",
+        g_anti_fingerprint.load(std::memory_order_relaxed));
   d.Set("https_only", https_only);
   d.Set("block_third_party_cookies", block_3p_cookies);
   d.Set("webrtc_protect_ip", webrtc_protect);
@@ -511,6 +533,12 @@ base::DictValue UpdatePrivacyDict(Profile* profile, const std::string& json) {
     g_strip_tracking_urls.store(*v, std::memory_order_relaxed);
     if (profile) {
       WriteMarker(profile->GetPath(), kStripTrackingMarker, *v ? 1 : 0);
+    }
+  }
+  if (std::optional<bool> v = in->FindBool("anti_fingerprint")) {
+    g_anti_fingerprint.store(*v, std::memory_order_relaxed);
+    if (profile) {
+      WriteMarker(profile->GetPath(), kAntiFingerprintMarker, *v ? 1 : 0);
     }
   }
   if (std::optional<bool> v = in->FindBool("https_only")) {
@@ -1312,6 +1340,26 @@ void BurnSiteData(content::WebContents* web_contents) {
                                        false);
   ShowPageToast(web_contents->GetWeakPtr(),
                 "Данные " + domain + " сожжены");
+}
+
+std::string GetAntiFingerprintSeed() {
+  if (!g_anti_fingerprint.load(std::memory_order_relaxed)) {
+    return {};
+  }
+  return GetSessionAfpSeed();
+}
+
+void OpenContainerWindow(Profile* profile) {
+  Profile* base = profile ? profile->GetOriginalProfile() : nullptr;
+  if (!base) {
+    return;
+  }
+  Profile* container = base->GetOffTheRecordProfile(
+      Profile::OTRProfileID::CreateUnique("AveroContainer"),
+      /*create_if_needed=*/true);
+  if (container) {
+    chrome::NewEmptyWindow(container);
+  }
 }
 
 }  // namespace avero
