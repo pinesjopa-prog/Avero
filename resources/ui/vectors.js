@@ -11,6 +11,7 @@ const AVERO_VECTOR_PATTERNS = [
   { id: 'waves', title: 'Волны' },
   { id: 'circuit', title: 'Схема' },
   { id: 'topo', title: 'Контуры' },
+  { id: 'snow', title: 'Снегопад' },
 ];
 
 class AveroVectorRenderer {
@@ -37,6 +38,7 @@ class AveroVectorRenderer {
     this.mouse = { x: -9999, y: -9999, active: false };
     this.nodes = [];
     this.circuits = [];
+    this.flakes = [];
     this._onResize = () => this.resize();
     this._scheduleStaticRedraw = () => {
       if (this.moveRaf || this.opts.animate || !this.opts.interactive || this.opts.pattern === 'none') return;
@@ -189,6 +191,21 @@ class AveroVectorRenderer {
       }
       this.circuits.push({ pts, phase: rand() * Math.PI * 2 });
     }
+
+    // Снежинки для новогоднего снегопада
+    const flakeCount = density === 1 ? 55 : density === 3 ? 140 : 95;
+    this.flakes = [];
+    for (let i = 0; i < flakeCount; i++) {
+      this.flakes.push({
+        x: rand() * this.w,
+        y: rand() * this.h,
+        r: 1.1 + rand() * 2.6,
+        vy: 18 + rand() * 34,
+        phase: rand() * Math.PI * 2,
+        amp: 10 + rand() * 20,
+        alpha: 0.35 + rand() * 0.55,
+      });
+    }
   }
 
   startLoop() {
@@ -223,6 +240,27 @@ class AveroVectorRenderer {
   }
 
   updatePhysics(dt) {
+    if (this.opts.pattern === 'snow') {
+      for (const f of this.flakes) {
+        f.y += f.vy * dt;
+        f.x += Math.sin(this.time * 0.9 + f.phase) * f.amp * dt;
+        if (this.opts.interactive && this.mouse.active) {
+          const dx = f.x - this.mouse.x;
+          const dy = f.y - this.mouse.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 110 && dist > 1) {
+            f.x += (dx / dist) * 24 * dt;
+          }
+        }
+        if (f.y > this.h + 10) {
+          f.y = -10;
+          f.x = ((f.x % this.w) + this.w) % this.w;
+        }
+        if (f.x < -10) f.x = this.w + 10;
+        else if (f.x > this.w + 10) f.x = -10;
+      }
+      return;
+    }
     if (this.opts.pattern !== 'constellation') return;
     for (const n of this.nodes) {
       n.x += n.vx * dt;
@@ -250,6 +288,7 @@ class AveroVectorRenderer {
       case 'waves': this.drawWaves(ctx, t); break;
       case 'circuit': this.drawCircuit(ctx, t); break;
       case 'topo': this.drawTopo(ctx, t); break;
+      case 'snow': this.drawSnow(ctx); break;
       default: break;
     }
   }
@@ -509,5 +548,19 @@ class AveroVectorRenderer {
       }
     }
     ctx.globalAlpha = 1;
+  }
+
+  // 7. Снегопад — мягкие снежинки для новогодней темы.
+  drawSnow(ctx) {
+    const color = this.getStrokeColor();
+    ctx.save();
+    ctx.fillStyle = color;
+    for (const f of this.flakes) {
+      ctx.globalAlpha = f.alpha;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 }

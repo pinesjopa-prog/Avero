@@ -9,6 +9,26 @@
   <div id="bg-layer" aria-hidden="true"></div>
   <div id="bg-dim" aria-hidden="true"></div>
   <canvas id="vector-layer" aria-hidden="true" hidden></canvas>
+  <div id="ny-garland" aria-hidden="true" hidden>
+    <svg viewBox="0 0 1200 34" preserveAspectRatio="none" width="100%" height="34">
+      <path d="M0,6 Q75,24 150,8 T300,8 T450,8 T600,8 T750,8 T900,8 T1050,8 T1200,6" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.2"/>
+      <circle class="ny-bulb b1" cx="75" cy="17" r="3.4"/>
+      <circle class="ny-bulb b2" cx="150" cy="10" r="3.0"/>
+      <circle class="ny-bulb b3" cx="225" cy="17" r="3.4"/>
+      <circle class="ny-bulb b4" cx="300" cy="10" r="3.0"/>
+      <circle class="ny-bulb b1" cx="375" cy="17" r="3.4"/>
+      <circle class="ny-bulb b2" cx="450" cy="10" r="3.0"/>
+      <circle class="ny-bulb b3" cx="525" cy="17" r="3.4"/>
+      <circle class="ny-bulb b4" cx="600" cy="10" r="3.0"/>
+      <circle class="ny-bulb b1" cx="675" cy="17" r="3.4"/>
+      <circle class="ny-bulb b2" cx="750" cy="10" r="3.0"/>
+      <circle class="ny-bulb b3" cx="825" cy="17" r="3.4"/>
+      <circle class="ny-bulb b4" cx="900" cy="10" r="3.0"/>
+      <circle class="ny-bulb b1" cx="975" cy="17" r="3.4"/>
+      <circle class="ny-bulb b2" cx="1050" cy="10" r="3.0"/>
+      <circle class="ny-bulb b3" cx="1125" cy="17" r="3.4"/>
+    </svg>
+  </div>
 
   <main>
     <div id="clock-widget">
@@ -103,6 +123,18 @@
     <div class="ui-body">
       <!-- Вкладка 1: Вид (Тема, Акцент, Фон, Стекло) -->
       <section class="ui-tab-pane" data-pane="look">
+        <div class="ui-group">
+          <div class="ui-title">Новогодняя тема</div>
+          <label class="ui-switch">
+            <span>Новогодний режим<small>Фон «Новогодняя ночь», снегопад и гирлянда в 1 клик</small></span>
+            <input type="checkbox" id="opt-ny-mode">
+          </label>
+          <label class="ui-switch">
+            <span>Новогодняя гирлянда<small>Тёплые огоньки по верхнему краю новой вкладки</small></span>
+            <input type="checkbox" id="opt-ny-garland">
+          </label>
+        </div>
+
         <div class="ui-group">
           <div class="ui-title">Тема окна</div>
           <div class="segmented" id="mode" role="radiogroup" aria-label="Тема">

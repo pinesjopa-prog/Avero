@@ -714,3 +714,18 @@ body.on-dark #music-widget {
 }
 .music-controls button:hover { background: var(--surface-hover); }
 #music-like.liked { color: #ff6b81; }
+
+/* Минималистичная новогодняя гирлянда */
+#ny-garland {
+  position: fixed; top: 0; left: 0; right: 0; height: 34px;
+  pointer-events: none; z-index: 2; overflow: hidden;
+}
+.ny-bulb { animation: ny-twinkle 3.2s ease-in-out infinite; }
+.ny-bulb.b1 { fill: #ffd57a; filter: drop-shadow(0 0 6px #ffcf6e); animation-delay: 0s; }
+.ny-bulb.b2 { fill: #9ad8ff; filter: drop-shadow(0 0 6px #82ceff); animation-delay: 0.8s; }
+.ny-bulb.b3 { fill: #fff2cc; filter: drop-shadow(0 0 6px #ffe8a3); animation-delay: 1.6s; }
+.ny-bulb.b4 { fill: #ff9c8a; filter: drop-shadow(0 0 6px #ff8570); animation-delay: 2.4s; }
+@keyframes ny-twinkle {
+  0%, 100% { opacity: 0.52; }
+  50% { opacity: 1; }
+}

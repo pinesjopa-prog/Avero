@@ -24,6 +24,9 @@ const UI_DEFAULTS = {
   ntpFilePreview: true,
   ntpMusicWidget: true,
   ntpMusicSmartPause: true,
+  ntpNyMode: false,
+  ntpNyGarland: false,
+  ntpNyPrev: null,
   ntpTileSize: 'normal',
   ntpRadius: 'round',
   ntpGlass: true,
@@ -94,6 +97,10 @@ async function saveUi(patch, broadcast = true) {
 
 // ---------- Часы, дата и приветствие ----------
 function getGreeting(h) {
+  const now = new Date();
+  const m = now.getMonth();
+  const d = now.getDate();
+  if ((m === 11 && d >= 25) || (m === 0 && d <= 10)) return 'С Новым годом!';
   if (h >= 5 && h < 12) return 'Доброе утро';
   if (h >= 12 && h < 18) return 'Добрый день';
   if (h >= 18 && h < 23) return 'Добрый вечер';
@@ -485,6 +492,9 @@ function applyAllUi() {
   $('opt-music-widget').checked = Boolean(v('ntpMusicWidget'));
   $('opt-music-smart-pause').checked = Boolean(v('ntpMusicSmartPause'));
   if (!v('ntpMusicWidget')) $('music-widget').hidden = true;
+  $('opt-ny-mode').checked = Boolean(v('ntpNyMode'));
+  $('opt-ny-garland').checked = Boolean(v('ntpNyGarland'));
+  $('ny-garland').hidden = !v('ntpNyGarland');
 
   // Поисковик (только DuckDuckGo + нативная тема Avero)
   const themeSearch = Boolean(v('ntpThemeSearch'));
@@ -1053,6 +1063,43 @@ $('opt-music-widget').addEventListener('change', (e) => {
   else $('music-widget').hidden = true;
 });
 $('opt-music-smart-pause').addEventListener('change', (e) => saveUi({ ntpMusicSmartPause: e.target.checked }));
+$('opt-ny-garland').addEventListener('change', (e) => saveUi({ ntpNyGarland: e.target.checked }));
+$('opt-ny-mode').addEventListener('change', (e) => {
+  if (e.target.checked) {
+    const prev = {
+      ntpBackground: uiState.ntpBackground,
+      ntpVector: uiState.ntpVector,
+      ntpVecColor: uiState.ntpVecColor,
+      ntpVecOpacity: uiState.ntpVecOpacity,
+      ntpVecAnimate: uiState.ntpVecAnimate,
+      ntpNyGarland: uiState.ntpNyGarland,
+    };
+    saveUi({
+      ntpNyMode: true,
+      ntpNyPrev: prev,
+      ntpBackground: 'ny-night',
+      ntpVector: 'snow',
+      ntpVecColor: 'white',
+      ntpVecOpacity: 65,
+      ntpVecAnimate: true,
+      ntpNyGarland: true,
+    });
+    status('С Новым годом! Новогодний режим включён');
+  } else {
+    const prev = uiState.ntpNyPrev && typeof uiState.ntpNyPrev === 'object'
+      ? uiState.ntpNyPrev
+      : {
+          ntpBackground: UI_DEFAULTS.ntpBackground,
+          ntpVector: UI_DEFAULTS.ntpVector,
+          ntpVecColor: UI_DEFAULTS.ntpVecColor,
+          ntpVecOpacity: UI_DEFAULTS.ntpVecOpacity,
+          ntpVecAnimate: UI_DEFAULTS.ntpVecAnimate,
+          ntpNyGarland: false,
+        };
+    saveUi({ ...prev, ntpNyMode: false, ntpNyPrev: null });
+    status('Прежняя тема восстановлена');
+  }
+});
 $('priv-show-ip').addEventListener('change', (e) => {
   const on = e.target.checked;
   if (!on) ipState = { loading: false, fetched: false, ok: false, ip: '', country: '', country_code: '' };

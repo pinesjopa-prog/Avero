@@ -11,6 +11,8 @@ const AVERO_BACKGROUNDS = [
   { id: 'violet', title: 'Фиолетовый', css: 'linear-gradient(135deg, #5b6cff 0%, #8b5cf6 100%)' },
   { id: 'graphite', title: 'Графит', css: '#2b2b30' },
   { id: 'sand', title: 'Песок', css: '#efe6d8' },
+  { id: 'ny-night', title: 'Новогодняя ночь', css: 'radial-gradient(ellipse at 20% 15%, rgba(255, 214, 130, 0.20) 0%, transparent 48%), linear-gradient(145deg, #071421 0%, #0d2536 48%, #102a25 100%)' },
+  { id: 'ny-frost', title: 'Морозное утро', css: 'linear-gradient(135deg, #dceeff 0%, #eef6ff 50%, #d4e4f7 100%)' },
 ];
 
 // Цвета для акцента окна.
@@ -26,5 +28,5 @@ const AVERO_ACCENTS = [
 ];
 
 // Тёмные и светлые готовые фоны (для контраста текста часов поверх фона).
-const AVERO_DARK_BACKGROUNDS = new Set(['night', 'violet', 'graphite']);
-const AVERO_LIGHT_BACKGROUNDS = new Set(['dawn', 'sea', 'forest', 'sunset', 'sand']);
+const AVERO_DARK_BACKGROUNDS = new Set(['night', 'violet', 'graphite', 'ny-night']);
+const AVERO_LIGHT_BACKGROUNDS = new Set(['dawn', 'sea', 'forest', 'sunset', 'sand', 'ny-frost']);
